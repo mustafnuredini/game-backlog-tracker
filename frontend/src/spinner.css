@@ -1,0 +1,23 @@
+.loading-spinner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+  color: #9298a8;
+  font-size: 14px;
+}
+
+.spinner-icon {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #292e3b;
+  border-top: 2px solid #8b5cf6;
+  border-radius: 50%;
+  margin-right: 12px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}

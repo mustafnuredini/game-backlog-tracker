@@ -1,4 +1,5 @@
 import './App.css'
+import './spinner.css'
 import GameCard from './components/GameCard'
 import { useState, useEffect } from 'react'
 import {
@@ -265,19 +266,19 @@ function App() {
         <section className="stats">
           <div className="stat-card">
             <span>Total Games</span>
-            <strong>{stats?.total_games ?? 0}</strong>
+            <strong>{loading ? '-' : (stats?.total_games ?? 0)}</strong>
           </div>
           <div className="stat-card">
             <span>Playing</span>
-            <strong>{stats?.games_by_status?.['Playing'] ?? 0}</strong>
+            <strong>{loading ? '-' : (stats?.games_by_status?.['Playing'] ?? 0)}</strong>
           </div>
           <div className="stat-card">
             <span>Completed</span>
-            <strong>{stats?.games_by_status?.['Completed'] ?? 0}</strong>
+            <strong>{loading ? '-' : (stats?.games_by_status?.['Completed'] ?? 0)}</strong>
           </div>
           <div className="stat-card">
             <span>Want to Play</span>
-            <strong>{stats?.games_by_status?.['Want to Play'] ?? 0}</strong>
+            <strong>{loading ? '-' : (stats?.games_by_status?.['Want to Play'] ?? 0)}</strong>
           </div>
         </section>
 
@@ -294,11 +295,13 @@ function App() {
                 placeholder="Search games..."
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
+                disabled={loading}
               />
 
               <select
                 value={selectedStatus}
                 onChange={(event) => setSelectedStatus(event.target.value)}
+                disabled={loading}
               >
                 <option value="All Games">All Games</option>
                 <option value="Playing">Playing</option>
@@ -309,6 +312,7 @@ function App() {
               <select
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
+                disabled={loading}
               >
                 <option value="none">Sort by</option>
                 <option value="name-asc">Name A–Z</option>
@@ -329,95 +333,104 @@ function App() {
               setSearchResults([])
               setGameQuery('')
             }}
+            disabled={loading}
           >
             + Add Game
           </button>
 
+          {loading ? (
+             <div className="loading-spinner">
+                <div className="spinner-icon"></div>
+                Loading your backlog...
+             </div>
+          ) : (
+            <>
+              {showAddGame && (
+                <div className="add-game-panel">
+                  <h3>Find a Game</h3>
+                  <p>Search RAWG's game database to add a title to your library.</p>
 
-          {showAddGame && (
-            <div className="add-game-panel">
-              <h3>Find a Game</h3>
-              <p>Search RAWG's game database to add a title to your library.</p>
-
-              <div className="add-game-search">
-                <input
-                  type="text"
-                  placeholder="Search for a game..."
-                  value={gameQuery}
-                  onChange={(event) => setGameQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      handleSearchGames()
-                    }
-                  }}
-                />
-
-                <button
-                  onClick={handleSearchGames}
-                  disabled={searchLoading}
-                >
-                  {searchLoading ? 'Searching...' : 'Search'}
-                </button>
-              </div>
-
-              {addError && (
-                <p className="add-game-error">{addError}</p>
-              )}
-
-              <div className="search-results">
-                {searchResults.map((game) => (
-                  <div className="search-result-card" key={game.rawg_id}>
-                    {game.image_url ? (
-                      <img src={game.image_url} alt={game.name} />
-                    ) : (
-                      <div className="search-result-placeholder">
-                        No artwork
-                      </div>
-                    )}
-
-                    <div className="search-result-info">
-                      <h4>{game.name}</h4>
-                      <p>
-                        {game.released || 'Release date unknown'}
-                        {' · '}
-                        ★ {game.rating ?? 'N/A'}
-                      </p>
-                    </div>
+                  <div className="add-game-search">
+                    <input
+                      type="text"
+                      placeholder="Search for a game..."
+                      value={gameQuery}
+                      onChange={(event) => setGameQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          handleSearchGames()
+                        }
+                      }}
+                    />
 
                     <button
-                      onClick={() => handleAddGame(game)}
-                      disabled={addingGameId === game.rawg_id}
+                      onClick={handleSearchGames}
+                      disabled={searchLoading}
                     >
-                      {addingGameId === game.rawg_id ? 'Adding...' : 'Add'}
+                      {searchLoading ? 'Searching...' : 'Search'}
                     </button>
                   </div>
-                ))}
+
+                  {addError && (
+                    <p className="add-game-error">{addError}</p>
+                  )}
+
+                  <div className="search-results">
+                    {searchResults.map((game) => (
+                      <div className="search-result-card" key={game.rawg_id}>
+                        {game.image_url ? (
+                          <img src={game.image_url} alt={game.name} />
+                        ) : (
+                          <div className="search-result-placeholder">
+                            No artwork
+                          </div>
+                        )}
+
+                        <div className="search-result-info">
+                          <h4>{game.name}</h4>
+                          <p>
+                            {game.released || 'Release date unknown'}
+                            {' · '}
+                            ★ {game.rating ?? 'N/A'}
+                          </p>
+                        </div>
+
+                        <button
+                          onClick={() => handleAddGame(game)}
+                          disabled={addingGameId === game.rawg_id}
+                        >
+                          {addingGameId === game.rawg_id ? 'Adding...' : 'Add'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="game-grid">
+                {error && (
+                  <p className="library-error" role="alert">{error}</p>
+                )}
+
+                {sortedGames.length > 0 ? (
+                  sortedGames.map((game) => (
+                    <GameCard
+                      key={game.id}
+                      game={game}
+                      updating={updatingStatusId === game.id}
+                      updatingNotes={updatingNotesId === game.id}
+                      deleting={deletingGameId === game.id}
+                      onStatusChange={handleStatusChange}
+                      onNotesChange={handleNotesChange}
+                      onDelete={handleDeleteGame}
+                    />
+                  ))
+                ) : (
+                  <p className="no-results">No games found.</p>
+                )}
               </div>
-            </div>
+            </>
           )}
-
-          <div className="game-grid">
-            {error && (
-              <p className="library-error" role="alert">{error}</p>
-            )}
-
-            {sortedGames.length > 0 ? (
-              sortedGames.map((game) => (
-                <GameCard
-                  key={game.id}
-                  game={game}
-                  updating={updatingStatusId === game.id}
-                  updatingNotes={updatingNotesId === game.id}
-                  deleting={deletingGameId === game.id}
-                  onStatusChange={handleStatusChange}
-                  onNotesChange={handleNotesChange}
-                  onDelete={handleDeleteGame}
-                />
-              ))
-            ) : (
-              <p className="no-results">No games found.</p>
-            )}
-          </div>
         </section>
       </main>
     </div>
