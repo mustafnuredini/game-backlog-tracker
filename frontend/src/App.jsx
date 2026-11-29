@@ -37,7 +37,7 @@ function App() {
         setGames(gamesData.games)
         setStats(statsData)
       } catch (err) {
-        setError(err.message)
+        setError('Failed to load your backlog. Please refresh the page.')
       } finally {
         setLoading(false)
       }
@@ -63,8 +63,11 @@ function App() {
     try {
       const results = await searchGames(gameQuery)
       setSearchResults(results)
+      if (results.length === 0) {
+        setAddError('No games found for that search term. Please try a different name.')
+      }
     } catch (err) {
-      setAddError(err.message)
+      setAddError('Failed to search for games. Please check your connection and try again.')
     } finally {
       setSearchLoading(false)
     }
@@ -91,7 +94,7 @@ function App() {
         )
       )
     } catch (err) {
-      setAddError(err.message)
+      setAddError('Failed to add the game. Please try again.')
     } finally {
       setAddingGameId(null)
     }
@@ -122,7 +125,7 @@ function App() {
           game.id === gameId ? { ...game, status: previousStatus } : game
         )
       )
-      setError(err.message)
+      setError('Failed to update game status. Please try again.')
     } finally {
       setUpdatingStatusId(null)
     }
@@ -145,7 +148,7 @@ function App() {
     } catch (err) {
       // Roll back if the delete failed
       setGames(previousGames)
-      setError(err.message)
+      setError('Failed to delete the game. Please try again.')
     } finally {
       setDeletingGameId(null)
     }
@@ -173,7 +176,7 @@ function App() {
           game.id === gameId ? { ...game, notes: previousNotes } : game
         )
       )
-      setError(err.message)
+      setError('Failed to update notes. Please try again.')
     } finally {
       setUpdatingNotesId(null)
     }
@@ -295,13 +298,13 @@ function App() {
                 placeholder="Search games..."
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                disabled={loading}
+                disabled={loading || games.length === 0}
               />
 
               <select
                 value={selectedStatus}
                 onChange={(event) => setSelectedStatus(event.target.value)}
-                disabled={loading}
+                disabled={loading || games.length === 0}
               >
                 <option value="All Games">All Games</option>
                 <option value="Playing">Playing</option>
@@ -312,7 +315,7 @@ function App() {
               <select
                 value={sortBy}
                 onChange={(event) => setSortBy(event.target.value)}
-                disabled={loading}
+                disabled={loading || games.length === 0}
               >
                 <option value="none">Sort by</option>
                 <option value="name-asc">Name A–Z</option>
@@ -376,43 +379,52 @@ function App() {
                   )}
 
                   <div className="search-results">
-                    {searchResults.map((game) => (
-                      <div className="search-result-card" key={game.rawg_id}>
-                        {game.image_url ? (
-                          <img src={game.image_url} alt={game.name} />
-                        ) : (
-                          <div className="search-result-placeholder">
-                            No artwork
+                    {searchResults.length > 0 ? (
+                        searchResults.map((game) => (
+                          <div className="search-result-card" key={game.rawg_id}>
+                            {game.image_url ? (
+                              <img src={game.image_url} alt={game.name} />
+                            ) : (
+                              <div className="search-result-placeholder">
+                                No artwork
+                              </div>
+                            )}
+
+                            <div className="search-result-info">
+                              <h4>{game.name}</h4>
+                              <p>
+                                {game.released || 'Release date unknown'}
+                                {' · '}
+                                ★ {game.rating ?? 'N/A'}
+                              </p>
+                            </div>
+
+                            <button
+                              onClick={() => handleAddGame(game)}
+                              disabled={addingGameId === game.rawg_id}
+                            >
+                              {addingGameId === game.rawg_id ? 'Adding...' : 'Add'}
+                            </button>
                           </div>
-                        )}
-
-                        <div className="search-result-info">
-                          <h4>{game.name}</h4>
-                          <p>
-                            {game.released || 'Release date unknown'}
-                            {' · '}
-                            ★ {game.rating ?? 'N/A'}
-                          </p>
-                        </div>
-
-                        <button
-                          onClick={() => handleAddGame(game)}
-                          disabled={addingGameId === game.rawg_id}
-                        >
-                          {addingGameId === game.rawg_id ? 'Adding...' : 'Add'}
-                        </button>
-                      </div>
-                    ))}
+                        ))
+                    ) : gameQuery && !searchLoading ? (
+                        <p className="no-results">No matching games were found.</p>
+                    ) : null}
                   </div>
                 </div>
               )}
 
               <div className="game-grid">
                 {error && (
-                  <p className="library-error" role="alert">{error}</p>
+                  <div className="library-error-container" role="alert">
+                    <p className="library-error">{error}</p>
+                    <button onClick={() => window.location.reload()}>Retry</button>
+                  </div>
                 )}
 
-                {sortedGames.length > 0 ? (
+                {games.length === 0 ? (
+                    <p className="no-results">Your backlog is empty. Add a game to get started!</p>
+                ) : sortedGames.length > 0 ? (
                   sortedGames.map((game) => (
                     <GameCard
                       key={game.id}
@@ -426,7 +438,7 @@ function App() {
                     />
                   ))
                 ) : (
-                  <p className="no-results">No games found.</p>
+                  <p className="no-results">No games match the selected filters.</p>
                 )}
               </div>
             </>
