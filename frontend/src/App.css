@@ -3,6 +3,10 @@
   display: flex;
 }
 
+body {
+  overflow-x: hidden;
+}
+
 .sidebar {
   width: 240px;
   min-height: 100vh;
@@ -68,6 +72,7 @@ nav {
 
 .main-content {
   flex: 1;
+  min-width: 0;
   max-width: 1500px;
   padding: 36px 48px;
   margin: 0 auto;
@@ -185,6 +190,29 @@ h1 {
   .stats {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .library-controls {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .library-controls input,
+  .library-controls select {
+    width: 100%;
+  }
+}
+
+@media (max-width: 850px) {
+  .game-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 600px) {
@@ -205,6 +233,7 @@ h1 {
   }
 
   .stats {
+    grid-template-columns: 1fr;
     gap: 10px;
   }
 }
@@ -231,6 +260,12 @@ h1 {
 .game-image-container {
   position: relative;
   height: 190px;
+}
+
+@media (max-width: 600px) {
+  .game-image-container {
+    height: 170px;
+  }
 }
 
 .game-image {
@@ -269,6 +304,7 @@ h1 {
 
 .game-info {
   padding: 16px;
+  min-width: 0;
 }
 
 .game-title-row {
@@ -276,10 +312,14 @@ h1 {
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
+  min-width: 0;
 }
 
 .game-title-row h3 {
   font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .game-rating {
@@ -433,25 +473,6 @@ h1 {
   color: #9298a8;
   font-size: 14px;
   padding: 30px 0;
-}
-
-/* Keep controls usable on smaller screens */
-@media (max-width: 600px) {
-  .section-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .library-controls {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .library-controls input {
-    width: 100%;
-  }
 }
 
 .game-image-placeholder {
