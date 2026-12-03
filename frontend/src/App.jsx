@@ -342,10 +342,10 @@ function App() {
           </button>
 
           {loading ? (
-             <div className="loading-spinner">
-                <div className="spinner-icon"></div>
-                Loading your backlog...
-             </div>
+            <div className="loading-spinner">
+              <div className="spinner-icon"></div>
+              Loading your backlog...
+            </div>
           ) : (
             <>
               {showAddGame && (
@@ -380,35 +380,35 @@ function App() {
 
                   <div className="search-results">
                     {searchResults.length > 0 ? (
-                        searchResults.map((game) => (
-                          <div className="search-result-card" key={game.rawg_id}>
-                            {game.image_url ? (
-                              <img src={game.image_url} alt={game.name} />
-                            ) : (
-                              <div className="search-result-placeholder">
-                                No artwork
-                              </div>
-                            )}
-
-                            <div className="search-result-info">
-                              <h4>{game.name}</h4>
-                              <p>
-                                {game.released || 'Release date unknown'}
-                                {' · '}
-                                ★ {game.rating ?? 'N/A'}
-                              </p>
+                      searchResults.map((game) => (
+                        <div className="search-result-card" key={game.rawg_id}>
+                          {game.image_url ? (
+                            <img src={game.image_url} alt={game.name} />
+                          ) : (
+                            <div className="search-result-placeholder">
+                              No artwork
                             </div>
+                          )}
 
-                            <button
-                              onClick={() => handleAddGame(game)}
-                              disabled={addingGameId === game.rawg_id}
-                            >
-                              {addingGameId === game.rawg_id ? 'Adding...' : 'Add'}
-                            </button>
+                          <div className="search-result-info">
+                            <h4>{game.name}</h4>
+                            <p>
+                              {game.released || 'Release date unknown'}
+                              {' · '}
+                              ★ {game.rating ?? 'N/A'}
+                            </p>
                           </div>
-                        ))
+
+                          <button
+                            onClick={() => handleAddGame(game)}
+                            disabled={addingGameId === game.rawg_id}
+                          >
+                            {addingGameId === game.rawg_id ? 'Adding...' : 'Add'}
+                          </button>
+                        </div>
+                      ))
                     ) : gameQuery && !searchLoading ? (
-                        <p className="no-results">No matching games were found.</p>
+                      <p className="no-results">No matching games were found.</p>
                     ) : null}
                   </div>
                 </div>
@@ -423,7 +423,7 @@ function App() {
                 )}
 
                 {games.length === 0 ? (
-                    <p className="no-results">Your backlog is empty. Add a game to get started!</p>
+                  <p className="no-results">Your backlog is empty. Add a game to get started!</p>
                 ) : sortedGames.length > 0 ? (
                   sortedGames.map((game) => (
                     <GameCard

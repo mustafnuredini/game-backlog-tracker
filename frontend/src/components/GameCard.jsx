@@ -5,9 +5,19 @@ const STATUS_OPTIONS = [
     'Dropped',
 ]
 
+const STATUS_MAP = {
+    'want-to-play': { background: '#854d0e', color: '#fef08a' },
+    'playing': { background: '#166534', color: '#bbf7d0' },
+    'completed': { background: '#1e3a8a', color: '#bfdbfe' },
+    'dropped': { background: '#450a0a', color: '#f87171' }
+}
+
 function GameCard({ game, onStatusChange, onDelete, onNotesChange, updating, deleting, updatingNotes }) {
     const [isEditingNotes, setIsEditingNotes] = useState(false)
     const [notesText, setNotesText] = useState(game.notes || '')
+
+    const statusKey = game.status.toLowerCase().replaceAll(' ', '-')
+    const statusStyle = STATUS_MAP[statusKey] || { background: '#333', color: '#fff' }
 
     const handleSaveNotes = () => {
         onNotesChange(game.id, notesText)
@@ -40,7 +50,7 @@ function GameCard({ game, onStatusChange, onDelete, onNotesChange, updating, del
                     </div>
                 )}
 
-                <span className={`status-badge ${game.status.toLowerCase().replaceAll(' ', '-')}`}>
+                <span className="status-badge" style={{ background: statusStyle.background, color: statusStyle.color }}>
                     {game.status}
                 </span>
             </div>
