@@ -93,6 +93,11 @@ function App() {
           (result) => result.rawg_id !== game.rawg_id
         )
       )
+
+      // Close the search panel on success
+      setShowAddGame(false)
+      setGameQuery('')
+      setSearchResults([])
     } catch (err) {
       setAddError('Failed to add the game. Please try again.')
     } finally {
@@ -310,6 +315,7 @@ function App() {
                 <option value="Playing">Playing</option>
                 <option value="Completed">Completed</option>
                 <option value="Want to Play">Want to Play</option>
+                <option value="Dropped">Dropped</option>
               </select>
 
               <select
