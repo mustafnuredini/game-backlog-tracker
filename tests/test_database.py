@@ -12,7 +12,9 @@ from database import (
     update_game_notes,
     update_game_details,
     delete_game,
-    get_connection
+    get_connection,
+    create_user,
+    get_user_by_email,
 )
 
 
@@ -431,4 +433,68 @@ def test_migration_from_old_schema(tmp_path):
 
         # Original game's user_id should be NULL
         assert row["user_id"] is None
+
+
+# User tests
+def test_create_user_success(test_db):
+    """Test creating a user successfully returns the new user's ID."""
+    user_id = create_user("testuser", "test@example.com", "hashed_password_123", db_path=test_db)
+    assert user_id is not None
+    assert isinstance(user_id, int)
+    assert user_id > 0
+
+
+def test_create_user_returned_id_matches(test_db):
+    """Test that the returned ID matches the inserted user's ID."""
+    user_id = create_user("testuser", "test@example.com", "hashed_password_123", db_path=test_db)
+
+    with get_connection(test_db) as conn:
+        row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+        assert row is not None
+        assert row["id"] == user_id
+
+
+def test_get_user_by_email_existing(test_db):
+    """Test retrieving an existing user by email."""
+    create_user("testuser", "test@example.com", "hashed_password_123", db_path=test_db)
+
+    user = get_user_by_email("test@example.com", db_path=test_db)
+
+    assert user is not None
+    assert user["username"] == "testuser"
+    assert user["email"] == "test@example.com"
+    assert user["hashed_password"] == "hashed_password_123"
+
+
+def test_get_user_by_email_unknown_returns_none(test_db):
+    """Test that unknown email returns None."""
+    user = get_user_by_email("nonexistent@example.com", db_path=test_db)
+    assert user is None
+
+
+def test_duplicate_username_rejected(test_db):
+    """Test that duplicate usernames are rejected."""
+    create_user("user1", "one@example.com", "pass", db_path=test_db)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        create_user("user1", "two@example.com", "pass", db_path=test_db)
+
+
+def test_duplicate_email_rejected(test_db):
+    """Test that duplicate emails are rejected."""
+    create_user("user1", "same@example.com", "pass", db_path=test_db)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        create_user("user2", "same@example.com", "pass", db_path=test_db)
+
+
+def test_user_includes_hashed_password(test_db):
+    """Test that returned user dict includes hashed_password field."""
+    create_user("testuser", "test@example.com", "my_secure_hash_abc123", db_path=test_db)
+
+    user = get_user_by_email("test@example.com", db_path=test_db)
+
+    assert user is not None
+    assert "hashed_password" in user
+    assert user["hashed_password"] == "my_secure_hash_abc123"
 

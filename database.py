@@ -128,6 +128,30 @@ def initialize_db(db_path=DB_PATH):
                 )
 
 
+def create_user(username, email, hashed_password, db_path=DB_PATH):
+    with get_connection(db_path) as connection:
+        cursor = execute_query(
+            connection,
+            """
+            INSERT INTO users (username, email, hashed_password)
+            VALUES (?, ?, ?)
+            RETURNING id
+            """,
+            (username, email, hashed_password),
+        )
+        return cursor.fetchone()["id"]
+
+
+def get_user_by_email(email, db_path=DB_PATH):
+    with get_connection(db_path) as connection:
+        row = execute_query(
+            connection,
+            "SELECT * FROM users WHERE email = ?",
+            (email,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
 def add_game(
     rawg_id,
     name,
