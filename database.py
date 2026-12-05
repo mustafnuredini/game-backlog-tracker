@@ -19,6 +19,7 @@ def get_connection(db_path=DB_PATH):
 
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 
@@ -34,6 +35,16 @@ def initialize_db(db_path=DB_PATH):
 
         if isinstance(connection, psycopg.Connection):
             connection.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    username TEXT UNIQUE NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    hashed_password TEXT NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            connection.execute("""
                 CREATE TABLE IF NOT EXISTS games (
                     id SERIAL PRIMARY KEY,
                     rawg_id INTEGER UNIQUE,
@@ -51,17 +62,8 @@ def initialize_db(db_path=DB_PATH):
                             )
                         ),
                     notes TEXT DEFAULT '',
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
-
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS users (
-                    id SERIAL PRIMARY KEY,
-                    username TEXT UNIQUE NOT NULL,
-                    email TEXT UNIQUE NOT NULL,
-                    hashed_password TEXT NOT NULL,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    user_id INTEGER REFERENCES users(id)
                 )
             """)
 
@@ -70,7 +72,22 @@ def initialize_db(db_path=DB_PATH):
                 ADD COLUMN IF NOT EXISTS image_url TEXT
             """)
 
+            connection.execute("""
+                ALTER TABLE games
+                ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id)
+            """)
+
         else:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT UNIQUE NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    hashed_password TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS games (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -89,17 +106,8 @@ def initialize_db(db_path=DB_PATH):
                             )
                         ),
                     notes TEXT DEFAULT '',
-                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
-
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    username TEXT UNIQUE NOT NULL,
-                    email TEXT UNIQUE NOT NULL,
-                    hashed_password TEXT NOT NULL,
-                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    user_id INTEGER REFERENCES users(id)
                 )
             """)
 
@@ -112,6 +120,11 @@ def initialize_db(db_path=DB_PATH):
             if "image_url" not in columns:
                 connection.execute(
                     "ALTER TABLE games ADD COLUMN image_url TEXT"
+                )
+
+            if "user_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE games ADD COLUMN user_id INTEGER REFERENCES users(id)"
                 )
 
 

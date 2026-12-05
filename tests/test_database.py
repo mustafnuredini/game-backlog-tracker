@@ -338,3 +338,97 @@ def test_user_insertion_requires_all_fields(test_db):
     with get_connection(test_db) as conn:
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("INSERT INTO users (username, email) VALUES (?, ?)", ("bob", "bob@example.com"))
+
+
+def test_games_user_id_column_exists_and_defaults_to_null(test_db):
+    with get_connection(test_db) as conn:
+        cursor = conn.execute("PRAGMA table_info(games)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        assert "user_id" in columns
+
+    game_id = add_game(111, "Test Game", db_path=test_db)
+    with get_connection(test_db) as conn:
+        row = conn.execute("SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
+        assert row["user_id"] is None
+
+
+def test_sqlite_foreign_key_enforcement(test_db):
+    with get_connection(test_db) as conn:
+        # Inserting a game pointing to a non-existent user should fail when foreign keys are enabled
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO games (name, user_id) VALUES (?, ?)",
+                ("Game with bad user", 99999),
+            )
+
+
+def test_valid_user_id_foreign_key(test_db):
+    with get_connection(test_db) as conn:
+        cursor = conn.execute(
+            "INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
+            ("alice", "alice@example.com", "pass"),
+        )
+        user_id = cursor.lastrowid
+
+        cursor = conn.execute(
+            "INSERT INTO games (name, user_id) VALUES (?, ?)",
+            ("Alice's Game", user_id),
+        )
+        game_id = cursor.lastrowid
+
+    with get_connection(test_db) as conn:
+        row = conn.execute("SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
+        assert row["user_id"] == user_id
+
+
+def test_migration_from_old_schema(tmp_path):
+    # Create a fresh database file (not using the test_db fixture which runs initialize_db)
+    db_path = tmp_path / "test_migrate.db"
+
+    # Create database with old games schema (no user_id, no users table)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""
+            CREATE TABLE games (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rawg_id INTEGER UNIQUE,
+                name TEXT NOT NULL,
+                released TEXT,
+                rating REAL,
+                image_url TEXT,
+                status TEXT NOT NULL DEFAULT 'Want to Play'
+                    CHECK (
+                        status IN (
+                            'Want to Play',
+                            'Playing',
+                            'Completed',
+                            'Dropped'
+                        )
+                    ),
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute(
+            "INSERT INTO games (name, rawg_id) VALUES (?, ?)",
+            ("Old Game", 999),
+        )
+        conn.commit()
+
+    # Now run initialize_db to migrate
+    initialize_db(db_path)
+
+    with get_connection(db_path) as conn:
+        # Original game should still exist
+        row = conn.execute("SELECT * FROM games WHERE name = 'Old Game'").fetchone()
+        assert row is not None
+        assert row["name"] == "Old Game"
+        assert row["rawg_id"] == 999
+
+        # user_id column should exist
+        cursor = conn.execute("PRAGMA table_info(games)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        assert "user_id" in columns
+
+        # Original game's user_id should be NULL
+        assert row["user_id"] is None
+
