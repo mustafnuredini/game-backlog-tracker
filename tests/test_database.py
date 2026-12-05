@@ -11,7 +11,8 @@ from database import (
     update_game_status,
     update_game_notes,
     update_game_details,
-    delete_game
+    delete_game,
+    get_connection
 )
 
 
@@ -296,3 +297,44 @@ def test_get_game_stats_different_statuses(test_db):
         "Playing": 1,
         "Completed": 1,
     }
+
+
+def test_initialize_db_creates_users_table(test_db):
+    with get_connection(test_db) as conn:
+        cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
+        assert cursor.fetchone() is not None
+
+
+def test_initialize_db_called_twice_is_idempotent(test_db):
+    initialize_db(test_db)  # Second time
+    with get_connection(test_db) as conn:
+        cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
+        assert cursor.fetchone() is not None
+
+
+def test_users_table_columns(test_db):
+    with get_connection(test_db) as conn:
+        cursor = conn.execute("PRAGMA table_info(users)")
+        columns = {row["name"] for row in cursor.fetchall()}
+        expected = {"id", "username", "email", "hashed_password", "created_at"}
+        assert expected.issubset(columns)
+
+
+def test_duplicate_username_rejected(test_db):
+    with get_connection(test_db) as conn:
+        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("alice", "alice@example.com", "pass"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("alice", "bob@example.com", "pass"))
+
+
+def test_duplicate_email_rejected(test_db):
+    with get_connection(test_db) as conn:
+        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("alice", "alice@example.com", "pass"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("bob", "alice@example.com", "pass"))
+
+
+def test_user_insertion_requires_all_fields(test_db):
+    with get_connection(test_db) as conn:
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO users (username, email) VALUES (?, ?)", ("bob", "bob@example.com"))
