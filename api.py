@@ -13,7 +13,8 @@ from database import (
     delete_game,
     initialize_db,
 )
-from pydantic import BaseModel, Field
+from security import register_user
+from pydantic import BaseModel, Field, EmailStr
 from typing import Literal
 from datetime import date
 import sqlite3
@@ -89,6 +90,12 @@ class GameDetailsUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     released: date | None = None
     rating: float | None = Field(default=None, ge=0, le=5)
+
+
+class UserRegister(BaseModel):
+    username: str = Field(min_length=3, max_length=50)
+    email: EmailStr
+    password: str = Field(min_length=8)
 
 
 @app.get("/")
@@ -403,3 +410,24 @@ def remove_game(game_id: int):
         )
 
     return {"message": f"Game {game_id} deleted successfully."}
+
+
+@app.post("/register", status_code=201)
+def register(user: UserRegister):
+    try:
+        user_id = register_user(
+            username=user.username,
+            email=user.email,
+            password=user.password,
+        )
+    except (sqlite3.IntegrityError, psycopg.errors.UniqueViolation):
+        raise HTTPException(
+            status_code=409,
+            detail="Username or email already exists.",
+        )
+
+    return {
+        "id": user_id,
+        "username": user.username,
+        "email": str(user.email),
+    }
