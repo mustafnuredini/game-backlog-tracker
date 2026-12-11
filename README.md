@@ -81,6 +81,28 @@ The React frontend talks to the FastAPI backend over HTTP. The backend handles a
 - Git
 - A free [RAWG API key](https://rawg.io/apidocs)
 
+### JWT Secret Key
+
+The application uses a JWT secret key to sign and verify authentication tokens.
+
+For local development:
+
+1. Generate a secure random secret using Python:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(64))"
+   ```
+
+2. Add the generated value to your `.env` file:
+
+   ```env
+   JWT_SECRET_KEY=your_generated_secret_here
+   ```
+
+3. Never commit your actual `.env` file or expose your JWT secret publicly.
+
+For production, configure `JWT_SECRET_KEY` as an environment variable in your hosting provider (Render).
+
 ### 1. Clone the repository
 
 ```bash
