@@ -13,7 +13,9 @@ from database import (
     delete_game,
     initialize_db,
 )
-from security import register_user
+from security import register_user, verify_password
+from auth import create_access_token
+from database import get_user_by_email
 from pydantic import BaseModel, Field, EmailStr
 from typing import Literal
 from datetime import date
@@ -96,6 +98,11 @@ class UserRegister(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     email: EmailStr
     password: str = Field(min_length=8)
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
 
 
 @app.get("/")
@@ -431,3 +438,24 @@ def register(user: UserRegister):
         "username": user.username,
         "email": str(user.email),
     }
+
+
+@app.post("/login")
+def login(user: UserLogin):
+    db_user = get_user_by_email(user.email)
+
+    if db_user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password.",
+        )
+
+    if not verify_password(user.password, db_user["hashed_password"]):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password.",
+        )
+
+    access_token = create_access_token(db_user["id"])
+
+    return {"access_token": access_token}
