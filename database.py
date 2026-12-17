@@ -152,6 +152,16 @@ def get_user_by_email(email, db_path=DB_PATH):
         return dict(row) if row else None
 
 
+def get_user_by_id(user_id, db_path=DB_PATH):
+    with get_connection(db_path) as connection:
+        row = execute_query(
+            connection,
+            "SELECT * FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
 def add_game(
     rawg_id,
     name,

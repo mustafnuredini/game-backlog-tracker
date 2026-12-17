@@ -15,6 +15,7 @@ from database import (
     get_connection,
     create_user,
     get_user_by_email,
+    get_user_by_id,
 )
 
 
@@ -303,14 +304,16 @@ def test_get_game_stats_different_statuses(test_db):
 
 def test_initialize_db_creates_users_table(test_db):
     with get_connection(test_db) as conn:
-        cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
         assert cursor.fetchone() is not None
 
 
 def test_initialize_db_called_twice_is_idempotent(test_db):
     initialize_db(test_db)  # Second time
     with get_connection(test_db) as conn:
-        cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
         assert cursor.fetchone() is not None
 
 
@@ -324,22 +327,27 @@ def test_users_table_columns(test_db):
 
 def test_duplicate_username_rejected(test_db):
     with get_connection(test_db) as conn:
-        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("alice", "alice@example.com", "pass"))
+        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
+                     ("alice", "alice@example.com", "pass"))
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("alice", "bob@example.com", "pass"))
+            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
+                         ("alice", "bob@example.com", "pass"))
 
 
 def test_duplicate_email_rejected(test_db):
     with get_connection(test_db) as conn:
-        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("alice", "alice@example.com", "pass"))
+        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
+                     ("alice", "alice@example.com", "pass"))
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)", ("bob", "alice@example.com", "pass"))
+            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
+                         ("bob", "alice@example.com", "pass"))
 
 
 def test_user_insertion_requires_all_fields(test_db):
     with get_connection(test_db) as conn:
         with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO users (username, email) VALUES (?, ?)", ("bob", "bob@example.com"))
+            conn.execute(
+                "INSERT INTO users (username, email) VALUES (?, ?)", ("bob", "bob@example.com"))
 
 
 def test_games_user_id_column_exists_and_defaults_to_null(test_db):
@@ -350,7 +358,8 @@ def test_games_user_id_column_exists_and_defaults_to_null(test_db):
 
     game_id = add_game(111, "Test Game", db_path=test_db)
     with get_connection(test_db) as conn:
-        row = conn.execute("SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
+        row = conn.execute(
+            "SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
         assert row["user_id"] is None
 
 
@@ -379,7 +388,8 @@ def test_valid_user_id_foreign_key(test_db):
         game_id = cursor.lastrowid
 
     with get_connection(test_db) as conn:
-        row = conn.execute("SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
+        row = conn.execute(
+            "SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
         assert row["user_id"] == user_id
 
 
@@ -421,7 +431,8 @@ def test_migration_from_old_schema(tmp_path):
 
     with get_connection(db_path) as conn:
         # Original game should still exist
-        row = conn.execute("SELECT * FROM games WHERE name = 'Old Game'").fetchone()
+        row = conn.execute(
+            "SELECT * FROM games WHERE name = 'Old Game'").fetchone()
         assert row is not None
         assert row["name"] == "Old Game"
         assert row["rawg_id"] == 999
@@ -438,7 +449,8 @@ def test_migration_from_old_schema(tmp_path):
 # User tests
 def test_create_user_success(test_db):
     """Test creating a user successfully returns the new user's ID."""
-    user_id = create_user("testuser", "test@example.com", "hashed_password_123", db_path=test_db)
+    user_id = create_user("testuser", "test@example.com",
+                          "hashed_password_123", db_path=test_db)
     assert user_id is not None
     assert isinstance(user_id, int)
     assert user_id > 0
@@ -446,17 +458,20 @@ def test_create_user_success(test_db):
 
 def test_create_user_returned_id_matches(test_db):
     """Test that the returned ID matches the inserted user's ID."""
-    user_id = create_user("testuser", "test@example.com", "hashed_password_123", db_path=test_db)
+    user_id = create_user("testuser", "test@example.com",
+                          "hashed_password_123", db_path=test_db)
 
     with get_connection(test_db) as conn:
-        row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+        row = conn.execute(
+            "SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
         assert row is not None
         assert row["id"] == user_id
 
 
 def test_get_user_by_email_existing(test_db):
     """Test retrieving an existing user by email."""
-    create_user("testuser", "test@example.com", "hashed_password_123", db_path=test_db)
+    create_user("testuser", "test@example.com",
+                "hashed_password_123", db_path=test_db)
 
     user = get_user_by_email("test@example.com", db_path=test_db)
 
@@ -490,7 +505,8 @@ def test_duplicate_email_rejected(test_db):
 
 def test_user_includes_hashed_password(test_db):
     """Test that returned user dict includes hashed_password field."""
-    create_user("testuser", "test@example.com", "my_secure_hash_abc123", db_path=test_db)
+    create_user("testuser", "test@example.com",
+                "my_secure_hash_abc123", db_path=test_db)
 
     user = get_user_by_email("test@example.com", db_path=test_db)
 
@@ -498,3 +514,25 @@ def test_user_includes_hashed_password(test_db):
     assert "hashed_password" in user
     assert user["hashed_password"] == "my_secure_hash_abc123"
 
+
+def test_get_user_by_id_existing(test_db):
+    "Test retrieving a user by id"
+    user_id = create_user(
+        "testuser",
+        "test@example.com",
+        "hashed_password_123",
+        db_path=test_db,
+    )
+
+    user = get_user_by_id(user_id, db_path=test_db)
+
+    assert user is not None
+    assert user["username"] == "testuser"
+    assert user["email"] == "test@example.com"
+    assert user["hashed_password"] == "hashed_password_123"
+
+
+def test_get_user_by_id_unknown_returns_none(test_db):
+    """Test that unknown id returns None."""
+    user = get_user_by_id(9999, db_path=test_db)
+    assert user is None

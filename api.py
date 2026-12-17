@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Depends, status
+from fastapi.security import OAuth2PasswordBearer
 from fastapi.middleware.cors import CORSMiddleware
 from database import (
     get_games,
@@ -43,6 +44,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 
 
 allowed_origins = [
@@ -457,5 +460,7 @@ def login(user: UserLogin):
         )
 
     access_token = create_access_token(db_user["id"])
-
-    return {"access_token": access_token}
+    # Bearer-token authentication and will be useful when we connect the React frontend.
+    return {"access_token": access_token,
+            "token_type": "bearer",
+            }
