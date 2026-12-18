@@ -495,3 +495,11 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
 
     return user
 
+
+@app.get("/auth/me")
+def get_me(current_user=Depends(get_current_user)):
+    return {
+        "id": current_user["id"],
+        "username": current_user["username"],
+        "email": current_user["email"],
+    }
