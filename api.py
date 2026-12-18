@@ -13,10 +13,11 @@ from database import (
     update_game_details,
     delete_game,
     initialize_db,
+    get_user_by_email,
+    get_user_by_id
 )
 from security import register_user, verify_password
-from auth import create_access_token
-from database import get_user_by_email
+from auth import create_access_token, verify_access_token
 from pydantic import BaseModel, Field, EmailStr
 from typing import Literal
 from datetime import date
@@ -464,3 +465,33 @@ def login(user: UserLogin):
     return {"access_token": access_token,
             "token_type": "bearer",
             }
+
+
+def get_current_user(token: str = Depends(oauth2_scheme)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = verify_access_token(token)
+    if payload is None:
+        raise credentials_exception
+
+    sub = payload.get("sub")
+    if sub is None:
+        raise credentials_exception
+
+    try:
+        user_id = int(sub)
+    except (TypeError, ValueError):
+        raise credentials_exception
+
+    if user_id <= 0:
+        raise credentials_exception
+
+    user = get_user_by_id(user_id)
+    if user is None:
+        raise credentials_exception
+
+    return user
+
