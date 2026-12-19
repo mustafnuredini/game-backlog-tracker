@@ -355,7 +355,7 @@ def add_game(
         return cursor.fetchone()["id"]
 
 
-def get_games(db_path=DB_PATH):
+def get_games(user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
         rows = execute_query(
             connection,
@@ -368,10 +368,13 @@ def get_games(db_path=DB_PATH):
                 rating,
                 image_url,
                 status,
-                notes
+                notes,
+                user_id
             FROM games
+            WHERE user_id = ?
             ORDER BY LOWER(name)
-            """
+            """,
+            (user_id,),
         ).fetchall()
 
         return [dict(row) for row in rows]

@@ -159,13 +159,16 @@ def test_migrate_idempotent(tmp_path):
     create_old_schema_db(db_path)
 
     initialize_db(db_path)
-    initial_count = len(get_games(db_path=db_path))
+    # Get initial count using direct SQL (pre-migration games have user_id=NULL)
+    with get_connection(db_path) as conn:
+        initial_count = len(conn.execute("SELECT * FROM games").fetchall())
 
     # Run again
     initialize_db(db_path)
 
     # Row count should be the same
-    assert len(get_games(db_path=db_path)) == initial_count
+    with get_connection(db_path) as conn:
+        assert len(conn.execute("SELECT * FROM games").fetchall()) == initial_count
 
     # New constraint should still work
     alice_id = create_user("alice", "alice@example.com",
@@ -222,15 +225,26 @@ def test_migrate_multiple_games_preserved(tmp_path):
         """)
         conn.commit()
 
-    initial_count = len(get_games(db_path=db_path))
+    # Count games before migration using direct SQL (pre-migration schema has no user_id)
+    with get_connection(db_path) as conn:
+        initial_count = len(conn.execute("SELECT * FROM games").fetchall())
     assert initial_count == 3
 
     initialize_db(db_path)
 
-    games = get_games(db_path=db_path)
-    assert len(games) == 3
+    # After migration, games still have user_id=NULL, so use get_games with a user_id
+    # to get empty list, then verify directly via get_connection
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=db_path)
+    # Alice has no games (old games are unassigned)
+    alice_games = get_games(user_id=alice_id, db_path=db_path)
+    assert alice_games == []
 
-    names = {g["name"] for g in games}
+    # Verify original games still exist via direct query
+    with get_connection(db_path) as conn:
+        rows = list(conn.execute("SELECT * FROM games").fetchall())
+        assert len(rows) == 3
+
+    names = {g["name"] for g in rows}
     assert names == {"Elden Ring", "The Witcher 3", "Cyberpunk 2077"}
 
 

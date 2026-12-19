@@ -11,11 +11,16 @@ def test_client(tmp_path, monkeypatch):
 
     database.initialize_db(db_path)
 
+    # Create a test user for the integration tests
+    test_user_id = database.create_user(
+        "testuser", "test@example.com", "hash1", db_path=db_path
+    )
+
     # Connect the API to the temporary test database.
     monkeypatch.setattr(
         api,
         "get_games",
-        lambda: database.get_games(db_path=db_path),
+        lambda: database.get_games(test_user_id, db_path=db_path),
     )
     monkeypatch.setattr(
         api,
@@ -28,7 +33,7 @@ def test_client(tmp_path, monkeypatch):
         api,
         "add_game",
         lambda **kwargs: database.add_game(
-            **kwargs, db_path=db_path
+            user_id=test_user_id, **kwargs, db_path=db_path
         ),
     )
     monkeypatch.setattr(

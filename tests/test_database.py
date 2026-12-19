@@ -39,10 +39,12 @@ def test_add_game(test_db):
 
 
 def test_get_games(test_db):
-    add_game(12345, "Elden Ring", db_path=test_db)
-    add_game(67890, "Baldur's Gate 3", db_path=test_db)
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
 
-    games = get_games(db_path=test_db)
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+    add_game(67890, "Baldur's Gate 3", db_path=test_db, user_id=alice_id)
+
+    games = get_games(user_id=alice_id, db_path=test_db)
 
     assert len(games) == 2
     assert games[0]["name"] == "Baldur's Gate 3"
@@ -94,10 +96,13 @@ def test_same_rawg_id_allowed_for_null_user_id(test_db):
 
 
 def test_update_game_status(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+
     game_id = add_game(
         12345,
         "Elden Ring",
         db_path=test_db,
+        user_id=alice_id,
     )
 
     result = update_game_status(
@@ -108,7 +113,7 @@ def test_update_game_status(test_db):
 
     assert result is True
 
-    games = get_games(db_path=test_db)
+    games = get_games(user_id=alice_id, db_path=test_db)
     assert games[0]["status"] == "Playing"
 
 
@@ -128,12 +133,14 @@ def test_update_game_status_rejects_invalid_status(test_db):
 
 
 def test_delete_game(test_db):
-    game_id = add_game(12345, "Elden Ring", db_path=test_db)
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+
+    game_id = add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
 
     result = delete_game(game_id, db_path=test_db)
 
     assert result is True
-    assert get_games(db_path=test_db) == []
+    assert get_games(user_id=alice_id, db_path=test_db) == []
 
 
 def test_delete_nonexistent_game(test_db):
@@ -389,57 +396,43 @@ def test_valid_user_id_foreign_key(test_db):
         assert row["user_id"] == user_id
 
 
-def test_migration_from_old_schema(tmp_path):
-    # Create a fresh database file (not using the test_db fixture which runs initialize_db)
-    db_path = tmp_path / "test_migrate.db"
+def test_get_games_per_user(test_db):
+    """Test that get_games(user_id) returns only games belonging to that user."""
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
 
-    # Create database with old games schema (no user_id, no users table)
-    with sqlite3.connect(db_path) as conn:
-        conn.execute("""
-            CREATE TABLE games (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                rawg_id INTEGER UNIQUE,
-                name TEXT NOT NULL,
-                released TEXT,
-                rating REAL,
-                image_url TEXT,
-                status TEXT NOT NULL DEFAULT 'Want to Play'
-                    CHECK (
-                        status IN (
-                            'Want to Play',
-                            'Playing',
-                            'Completed',
-                            'Dropped'
-                        )
-                    ),
-                notes TEXT DEFAULT '',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        conn.execute(
-            "INSERT INTO games (name, rawg_id) VALUES (?, ?)",
-            ("Old Game", 999),
-        )
-        conn.commit()
+    # Alice's games
+    add_game(111, "Alice's Game 1", db_path=test_db, user_id=alice_id)
+    add_game(222, "Alice's Game 2", db_path=test_db, user_id=alice_id)
 
-    # Now run initialize_db to migrate
-    initialize_db(db_path)
+    # Bob's games
+    add_game(333, "Bob's Game 1", db_path=test_db, user_id=bob_id)
 
-    with get_connection(db_path) as conn:
-        # Original game should still exist
-        row = conn.execute(
-            "SELECT * FROM games WHERE name = 'Old Game'").fetchone()
-        assert row is not None
-        assert row["name"] == "Old Game"
-        assert row["rawg_id"] == 999
+    # Legacy game (unassigned)
+    add_game(444, "Legacy Game", db_path=test_db, user_id=None)
 
-        # user_id column should exist
-        cursor = conn.execute("PRAGMA table_info(games)")
-        columns = {row["name"] for row in cursor.fetchall()}
-        assert "user_id" in columns
+    # Alice sees only her 2 games
+    alice_games = get_games(user_id=alice_id, db_path=test_db)
+    assert len(alice_games) == 2
+    assert {g["name"] for g in alice_games} == {"Alice's Game 1", "Alice's Game 2"}
 
-        # Original game's user_id should be NULL after migration
-        assert row["user_id"] is None
+    # Bob sees only his 1 game
+    bob_games = get_games(user_id=bob_id, db_path=test_db)
+    assert len(bob_games) == 1
+    assert bob_games[0]["name"] == "Bob's Game 1"
+
+    # Neither sees the legacy game when querying by user_id
+    assert all(g["name"] != "Legacy Game" for g in alice_games)
+    assert all(g["name"] != "Legacy Game" for g in bob_games)
+
+
+def test_get_games_requires_user_id(test_db):
+    """Test that get_games raises TypeError when user_id is not provided."""
+    # Adding games without user_id for legacy testing
+    add_game(111, "Legacy Game", db_path=test_db, user_id=None)
+
+    with pytest.raises(TypeError):
+        get_games(db_path=test_db)
 
 
 # User tests
