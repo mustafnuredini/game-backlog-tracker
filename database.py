@@ -30,10 +30,107 @@ def execute_query(connection, query, params=()):
     return connection.execute(query, params)
 
 
+def _get_games_columns(connection):
+    """Get the list of columns in the games table."""
+    rows = connection.execute("PRAGMA table_info(games)").fetchall()
+    return [row["name"] for row in rows]
+
+
+def _has_single_rawg_id_unique_index(connection):
+    """Check if there's a unique index on just rawg_id (old schema)."""
+    indexes = connection.execute("PRAGMA index_list(games)").fetchall()
+    for idx in indexes:
+        if idx["unique"] == 1:
+            idx_name = idx["name"]
+            info = connection.execute(
+                f"PRAGMA index_info({idx_name})").fetchall()
+            if len(info) == 1 and info[0]["name"] == "rawg_id":
+                return True, idx_name
+    return False, None
+
+
+def _has_composite_rawg_user_unique_index(connection):
+    """Check if there's a unique index on exactly (rawg_id, user_id)."""
+    indexes = connection.execute("PRAGMA index_list(games)").fetchall()
+    for idx in indexes:
+        if idx["unique"] == 1:
+            info = connection.execute(
+                f"PRAGMA index_info({idx['name']})").fetchall()
+            cols = [row["name"] for row in info]
+            if set(cols) == {"rawg_id", "user_id"}:
+                return True
+    return False
+
+
+def _migrate_games_table_sqlite(connection):
+    """Migrate games table from old schema to new schema with composite unique key."""
+    columns = _get_games_columns(connection)
+
+    new_schema = """
+        CREATE TABLE games_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            rawg_id INTEGER,
+            name TEXT NOT NULL,
+            released TEXT,
+            rating REAL,
+            image_url TEXT,
+            status TEXT NOT NULL DEFAULT 'Want to Play'
+                CHECK (
+                    status IN (
+                        'Want to Play',
+                        'Playing',
+                        'Completed',
+                        'Dropped'
+                    )
+                ),
+            notes TEXT DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            user_id INTEGER REFERENCES users(id),
+            UNIQUE(rawg_id, user_id)
+        )
+    """
+
+    connection.execute(new_schema)
+
+    # Copy data with explicit column list
+    cols_list = ", ".join(columns)
+    insert_sql = f"INSERT INTO games_new ({cols_list}) SELECT {cols_list} FROM games"
+    connection.execute(insert_sql)
+
+    # Drop old table and rename new one
+    connection.execute("DROP TABLE games")
+    connection.execute("ALTER TABLE games_new RENAME TO games")
+
+
+def _get_pg_unique_constraints_on_games(connection):
+    """Get all unique constraints on games table with their columns.
+    Returns dict: {constraint_name: set(column_names)}
+    """
+    from psycopg import sql
+
+    result = connection.execute("""
+        SELECT
+            c.conname as constraint_name,
+            array_agg(a.attname ORDER BY a.attnum) as columns
+        FROM pg_constraint c
+        JOIN pg_class cl ON cl.oid = c.conrelid
+        JOIN pg_namespace ns ON ns.oid = cl.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+        WHERE cl.relname = %s
+          AND ns.nspname = current_schema()
+          AND c.contype = 'u'
+        GROUP BY c.conname
+    """, ("games",)).fetchall()
+
+    return {r["constraint_name"]: set(r["columns"]) for r in result}
+
+
 def initialize_db(db_path=DB_PATH):
     with get_connection(db_path) as connection:
 
         if isinstance(connection, psycopg.Connection):
+            # Check for PostgreSQL connection - handle migration if needed
+            # First ensure users table exists
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS users (
                     id SERIAL PRIMARY KEY,
@@ -44,40 +141,82 @@ def initialize_db(db_path=DB_PATH):
                 )
             """)
 
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS games (
-                    id SERIAL PRIMARY KEY,
-                    rawg_id INTEGER UNIQUE,
-                    name TEXT NOT NULL,
-                    released TEXT,
-                    rating REAL,
-                    image_url TEXT,
-                    status TEXT NOT NULL DEFAULT 'Want to Play'
-                        CHECK (
-                            status IN (
-                                'Want to Play',
-                                'Playing',
-                                'Completed',
-                                'Dropped'
+            from psycopg import sql
+
+            # Check if games table exists using pg_class + pg_namespace for proper schema scoping
+            games_exists = connection.execute("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE c.relname = %s AND c.relkind = 'r' AND n.nspname = current_schema()
+                ) as exists_result
+            """, ("games",)).fetchone()["exists_result"]
+
+            if games_exists:
+                # Get current state of unique constraints on games
+                constraints = _get_pg_unique_constraints_on_games(connection)
+
+                # Drop old rawg_id-only unique constraints
+                for constraint_name, cols in constraints.items():
+                    if cols == {"rawg_id"}:
+                        connection.execute(
+                            sql.SQL("ALTER TABLE games DROP CONSTRAINT {}").format(
+                                sql.Identifier(constraint_name)
                             )
-                        ),
-                    notes TEXT DEFAULT '',
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    user_id INTEGER REFERENCES users(id)
-                )
-            """)
+                        )
 
-            connection.execute("""
-                ALTER TABLE games
-                ADD COLUMN IF NOT EXISTS image_url TEXT
-            """)
+                # Add missing columns to existing table
+                connection.execute("""
+                    ALTER TABLE games
+                    ADD COLUMN IF NOT EXISTS image_url TEXT
+                """)
 
-            connection.execute("""
-                ALTER TABLE games
-                ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id)
-            """)
+                connection.execute("""
+                    ALTER TABLE games
+                    ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id)
+                """)
+
+                # Refresh constraint state after modifications
+                constraints = _get_pg_unique_constraints_on_games(connection)
+
+                # Check if composite unique constraint already exists (by columns, not name)
+                has_composite = any(cols == {"rawg_id", "user_id"}
+                                    for cols in constraints.values())
+
+                if not has_composite:
+                    connection.execute("""
+                        ALTER TABLE games ADD CONSTRAINT games_rawg_id_user_id_key
+                        UNIQUE (rawg_id, user_id)
+                    """)
+            else:
+                # Create games table with new schema (rawg_id nullable to allow NULL user_id semantics)
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS games (
+                        id SERIAL PRIMARY KEY,
+                        rawg_id INTEGER,
+                        name TEXT NOT NULL,
+                        released TEXT,
+                        rating REAL,
+                        image_url TEXT,
+                        status TEXT NOT NULL DEFAULT 'Want to Play'
+                            CHECK (
+                                status IN (
+                                    'Want to Play',
+                                    'Playing',
+                                    'Completed',
+                                    'Dropped'
+                                )
+                            ),
+                        notes TEXT DEFAULT '',
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        user_id INTEGER REFERENCES users(id),
+                        UNIQUE(rawg_id, user_id)
+                    )
+                """)
 
         else:
+            # SQLite path
+            # Create users table if not exists
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS users (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,44 +227,72 @@ def initialize_db(db_path=DB_PATH):
                 )
             """)
 
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS games (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    rawg_id INTEGER UNIQUE,
-                    name TEXT NOT NULL,
-                    released TEXT,
-                    rating REAL,
-                    image_url TEXT,
-                    status TEXT NOT NULL DEFAULT 'Want to Play'
-                        CHECK (
-                            status IN (
-                                'Want to Play',
-                                'Playing',
-                                'Completed',
-                                'Dropped'
-                            )
-                        ),
-                    notes TEXT DEFAULT '',
-                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    user_id INTEGER REFERENCES users(id)
+            # Check if games table exists
+            games_exists = connection.execute("""
+                SELECT EXISTS (
+                    SELECT 1 FROM sqlite_master WHERE type='table' AND name='games'
                 )
-            """)
+            """).fetchone()[0]
 
-            columns = [
-                row["name"] for row in connection.execute(
-                    "PRAGMA table_info(games)"
-                )
-            ]
+            if games_exists:
+                # Check for old single-column unique on rawg_id
+                has_old_unique, old_unique_idx = _has_single_rawg_id_unique_index(
+                    connection)
+                # Check for composite unique index
+                has_composite = _has_composite_rawg_user_unique_index(
+                    connection)
 
-            if "image_url" not in columns:
-                connection.execute(
-                    "ALTER TABLE games ADD COLUMN image_url TEXT"
-                )
+                # Rebuild if old schema exists OR composite is missing
+                if has_old_unique or not has_composite:
+                    # Disable foreign keys during migration
+                    old_fk_setting = connection.execute(
+                        "PRAGMA foreign_keys").fetchone()[0]
+                    connection.execute("PRAGMA foreign_keys = OFF")
 
-            if "user_id" not in columns:
-                connection.execute(
-                    "ALTER TABLE games ADD COLUMN user_id INTEGER REFERENCES users(id)"
-                )
+                    try:
+                        _migrate_games_table_sqlite(connection)
+                    finally:
+                        # Restore foreign keys setting
+                        connection.execute(
+                            f"PRAGMA foreign_keys = {'ON' if old_fk_setting else 'OFF'}")
+
+                # Add missing columns to existing table
+                columns = _get_games_columns(connection)
+
+                if "image_url" not in columns:
+                    connection.execute(
+                        "ALTER TABLE games ADD COLUMN image_url TEXT"
+                    )
+
+                if "user_id" not in columns:
+                    connection.execute(
+                        "ALTER TABLE games ADD COLUMN user_id INTEGER REFERENCES users(id)"
+                    )
+            else:
+                # Create games table with new schema
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS games (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        rawg_id INTEGER,
+                        name TEXT NOT NULL,
+                        released TEXT,
+                        rating REAL,
+                        image_url TEXT,
+                        status TEXT NOT NULL DEFAULT 'Want to Play'
+                            CHECK (
+                                status IN (
+                                    'Want to Play',
+                                    'Playing',
+                                    'Completed',
+                                    'Dropped'
+                                )
+                            ),
+                        notes TEXT DEFAULT '',
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        user_id INTEGER REFERENCES users(id),
+                        UNIQUE(rawg_id, user_id)
+                    )
+                """)
 
 
 def create_user(username, email, hashed_password, db_path=DB_PATH):
@@ -168,19 +335,21 @@ def add_game(
     released=None,
     rating=None,
     image_url=None,
-    db_path=DB_PATH
+    db_path=DB_PATH,
+    *,
+    user_id=None
 ):
     with get_connection(db_path) as connection:
         cursor = execute_query(
             connection,
             """
             INSERT INTO games (
-                rawg_id, name, released, rating, image_url
+                rawg_id, name, released, rating, image_url, user_id
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
             RETURNING id
             """,
-            (rawg_id, name, released, rating, image_url),
+            (rawg_id, name, released, rating, image_url, user_id),
         )
 
         return cursor.fetchone()["id"]

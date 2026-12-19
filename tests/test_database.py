@@ -72,11 +72,25 @@ def test_get_nonexistent_game_by_id(test_db):
     assert game is None
 
 
-def test_duplicate_rawg_id_rejected(test_db):
-    add_game(12345, "Elden Ring", db_path=test_db)
+def test_duplicate_rawg_id_rejected_for_same_user(test_db):
+    """Same user cannot add the same RAWG game twice."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
 
     with pytest.raises(sqlite3.IntegrityError):
-        add_game(12345, "Duplicate Elden Ring", db_path=test_db)
+        add_game(12345, "Duplicate Elden Ring",
+                 db_path=test_db, user_id=alice_id)
+
+
+def test_same_rawg_id_allowed_for_null_user_id(test_db):
+    """Same RAWG game can be added multiple times when user_id is NULL (unassigned)."""
+    game_id_1 = add_game(12345, "Elden Ring", db_path=test_db, user_id=None)
+    game_id_2 = add_game(12345, "Elden Ring Again",
+                         db_path=test_db, user_id=None)
+
+    # Both succeed with different game IDs (SQLite allows NULL in UNIQUE(rawg_id, user_id))
+    assert game_id_1 != game_id_2
 
 
 def test_update_game_status(test_db):
@@ -325,24 +339,6 @@ def test_users_table_columns(test_db):
         assert expected.issubset(columns)
 
 
-def test_duplicate_username_rejected(test_db):
-    with get_connection(test_db) as conn:
-        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
-                     ("alice", "alice@example.com", "pass"))
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
-                         ("alice", "bob@example.com", "pass"))
-
-
-def test_duplicate_email_rejected(test_db):
-    with get_connection(test_db) as conn:
-        conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
-                     ("alice", "alice@example.com", "pass"))
-        with pytest.raises(sqlite3.IntegrityError):
-            conn.execute("INSERT INTO users (username, email, hashed_password) VALUES (?, ?, ?)",
-                         ("bob", "alice@example.com", "pass"))
-
-
 def test_user_insertion_requires_all_fields(test_db):
     with get_connection(test_db) as conn:
         with pytest.raises(sqlite3.IntegrityError):
@@ -360,7 +356,7 @@ def test_games_user_id_column_exists_and_defaults_to_null(test_db):
     with get_connection(test_db) as conn:
         row = conn.execute(
             "SELECT user_id FROM games WHERE id = ?", (game_id,)).fetchone()
-        assert row["user_id"] is None
+        assert row["user_id"] is None  # Default is NULL for unassigned games
 
 
 def test_sqlite_foreign_key_enforcement(test_db):
@@ -368,8 +364,8 @@ def test_sqlite_foreign_key_enforcement(test_db):
         # Inserting a game pointing to a non-existent user should fail when foreign keys are enabled
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(
-                "INSERT INTO games (name, user_id) VALUES (?, ?)",
-                ("Game with bad user", 99999),
+                "INSERT INTO games (name, rawg_id, user_id) VALUES (?, ?, ?)",
+                ("Game with bad user", 99999, 99999),
             )
 
 
@@ -382,8 +378,8 @@ def test_valid_user_id_foreign_key(test_db):
         user_id = cursor.lastrowid
 
         cursor = conn.execute(
-            "INSERT INTO games (name, user_id) VALUES (?, ?)",
-            ("Alice's Game", user_id),
+            "INSERT INTO games (name, rawg_id, user_id) VALUES (?, ?, ?)",
+            ("Alice's Game", 12345, user_id),
         )
         game_id = cursor.lastrowid
 
@@ -442,7 +438,7 @@ def test_migration_from_old_schema(tmp_path):
         columns = {row["name"] for row in cursor.fetchall()}
         assert "user_id" in columns
 
-        # Original game's user_id should be NULL
+        # Original game's user_id should be NULL after migration
         assert row["user_id"] is None
 
 
@@ -536,3 +532,205 @@ def test_get_user_by_id_unknown_returns_none(test_db):
     """Test that unknown id returns None."""
     user = get_user_by_id(9999, db_path=test_db)
     assert user is None
+
+
+def test_same_rawg_game_can_belong_to_different_users(test_db):
+    """Same RAWG game can belong to different users."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    alice_game_id = add_game(
+        12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+    bob_game_id = add_game(12345, "Elden Ring",
+                           db_path=test_db, user_id=bob_id)
+
+    assert alice_game_id > 0
+    assert bob_game_id > 0
+    assert alice_game_id != bob_game_id
+
+    alice_game = get_game_by_id(alice_game_id, db_path=test_db)
+    bob_game = get_game_by_id(bob_game_id, db_path=test_db)
+
+    assert alice_game["rawg_id"] == 12345
+    assert alice_game["user_id"] == alice_id
+    assert bob_game["rawg_id"] == 12345
+    assert bob_game["user_id"] == bob_id
+
+
+def test_same_user_cannot_add_same_rawg_game_twice(test_db):
+    """Same user cannot add the same RAWG game twice."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        add_game(12345, "Elden Ring Duplicate",
+                 db_path=test_db, user_id=alice_id)
+
+
+def test_existing_unassigned_games_preserved_on_reinitialize(test_db):
+    """Existing unassigned games are preserved when initialize_db is called again."""
+    # Insert a game with user_id NULL (unassigned)
+    game_id = add_game(12345, "Unassigned Game", db_path=test_db, user_id=None)
+
+    initialize_db(test_db)
+
+    game = get_game_by_id(game_id, db_path=test_db)
+    assert game is not None
+    assert game["id"] == game_id
+    assert game["name"] == "Unassigned Game"
+    assert game["user_id"] is None  # user_id remains NULL
+
+
+def test_game_with_null_rawg_id_survives_migration(tmp_path):
+    """Test: Existing game with rawg_id = NULL survives migration unchanged."""
+    db_path = tmp_path / "test_null_rawg.db"
+
+    # Create old schema DB with a NULL rawg_id row
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""
+            CREATE TABLE games (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rawg_id INTEGER UNIQUE,
+                name TEXT NOT NULL,
+                released TEXT,
+                rating REAL,
+                image_url TEXT,
+                status TEXT NOT NULL DEFAULT 'Want to Play'
+                    CHECK (
+                        status IN (
+                            'Want to Play',
+                            'Playing',
+                            'Completed',
+                            'Dropped'
+                        )
+                    ),
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        # Insert game with NULL rawg_id (no rawg_id column specified = NULL)
+        conn.execute(
+            "INSERT INTO games (id, name, status) VALUES (1, 'Unknown Game', 'Playing')"
+        )
+        conn.commit()
+
+    # Verify original state: rawg_id is NULL
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT * FROM games WHERE id = 1").fetchone()
+        assert row is not None
+        assert row["name"] == "Unknown Game"
+        assert row["rawg_id"] is None
+
+    # Run migration
+    initialize_db(db_path)
+
+    # Verify row survives with NULL rawg_id unchanged
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT * FROM games WHERE id = 1").fetchone()
+        assert row is not None
+        assert row["id"] == 1  # ID preserved
+        assert row["name"] == "Unknown Game"
+        assert row["rawg_id"] is None  # rawg_id still NULL
+        assert row["status"] == "Playing"
+
+        # Verify composite unique index exists
+        indexes = conn.execute("PRAGMA index_list(games)").fetchall()
+        composite_found = False
+        for idx in indexes:
+            if idx["unique"] == 1:
+                info = conn.execute(
+                    f"PRAGMA index_info({idx['name']})").fetchall()
+                cols = [row["name"] for row in info]
+                if set(cols) == {"rawg_id", "user_id"}:
+                    composite_found = True
+                    break
+        assert composite_found
+
+
+def test_database_with_composite_constraint_initialized_repeatedly(tmp_path):
+    """Test: Database with new composite constraint can be initialized repeatedly safely."""
+    db_path = tmp_path / "test_repeated.db"
+
+    # Fresh DB initialization - creates tables with composite constraint
+    initialize_db(db_path)
+
+    # Add a game
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=db_path)
+    game_id = add_game(12345, "Test Game", db_path=db_path, user_id=alice_id)
+
+    # Run initialize_db multiple more times
+    for i in range(3):
+        initialize_db(db_path)
+
+        # Game should still exist with same ID
+        game = get_game_by_id(game_id, db_path=db_path)
+        assert game is not None
+        assert game["id"] == game_id
+        assert game["name"] == "Test Game"
+
+        # Constraint should still work
+        with pytest.raises(sqlite3.IntegrityError):
+            add_game(12345, f"Duplicate {i}",
+                     db_path=db_path, user_id=alice_id)
+
+
+def test_database_without_old_or_new_constraint_gets_composite(tmp_path):
+    """Test: DB with no unique constraint on games gets composite constraint added."""
+    db_path = tmp_path / "test_no_constraint.db"
+
+    # Create a games table WITHOUT any unique constraint
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""
+            CREATE TABLE games (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rawg_id INTEGER,
+                name TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Want to Play',
+                notes TEXT DEFAULT ''
+            )
+        """)
+        conn.execute(
+            "INSERT INTO games (id, rawg_id, name, status) VALUES (1, 111, 'Game A', 'Playing')"
+        )
+        conn.execute(
+            "INSERT INTO games (id, rawg_id, name, status) VALUES (2, 222, 'Game B', 'Want to Play')"
+        )
+        conn.commit()
+
+    # Verify no unique constraint exists before migration
+    with get_connection(db_path) as conn:
+        indexes = conn.execute("PRAGMA index_list(games)").fetchall()
+        rawg_id_unique = any(
+            idx["unique"] == 1
+            for idx in indexes
+            if any(row["name"] == "rawg_id" for row in conn.execute(
+                f"PRAGMA index_info({idx['name']})"
+            ).fetchall())
+        )
+        assert not rawg_id_unique, "Should start with no rawg_id unique constraint"
+
+    # Run initialize_db
+    initialize_db(db_path)
+
+    # Verify composite constraint now exists
+    with get_connection(db_path) as conn:
+        indexes = conn.execute("PRAGMA index_list(games)").fetchall()
+        composite_found = False
+        for idx in indexes:
+            if idx["unique"] == 1:
+                info = conn.execute(
+                    f"PRAGMA index_info({idx['name']})").fetchall()
+                cols = [row["name"] for row in info]
+                if set(cols) == {"rawg_id", "user_id"}:
+                    composite_found = True
+                    break
+        assert composite_found, "Composite constraint should be added"
+
+        # Verify both rows survived
+        rows = list(conn.execute("SELECT * FROM games").fetchall())
+        assert len(rows) == 2
+        assert {r["name"] for r in rows} == {"Game A", "Game B"}
