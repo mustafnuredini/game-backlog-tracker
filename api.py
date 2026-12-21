@@ -109,6 +109,35 @@ class UserLogin(BaseModel):
     password: str
 
 
+def get_current_user(token: str = Depends(oauth2_scheme)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = verify_access_token(token)
+    if payload is None:
+        raise credentials_exception
+
+    sub = payload.get("sub")
+    if sub is None:
+        raise credentials_exception
+
+    try:
+        user_id = int(sub)
+    except (TypeError, ValueError):
+        raise credentials_exception
+
+    if user_id <= 0:
+        raise credentials_exception
+
+    user = get_user_by_id(user_id)
+    if user is None:
+        raise credentials_exception
+
+    return user
+
+
 @app.get("/")
 def home():
     return {"message": "Welcome to Game Backlog Tracker API!"}
@@ -288,8 +317,8 @@ def game_stats():
 
 
 @app.get("/games/{game_id}")
-def get_game(game_id: int):
-    game = get_game_by_id(game_id)
+def get_game(game_id: int, current_user=Depends(get_current_user)):
+    game = get_game_by_id(game_id, current_user["id"])
 
     if not game:
         raise HTTPException(
@@ -341,8 +370,8 @@ def create_game(game: GameCreate):
 
 
 @app.patch("/games/{game_id}")
-def update_status(game_id: int, update: GameStatusUpdate):
-    updated = update_game_status(game_id, update.status)
+def update_status(game_id: int, update: GameStatusUpdate, current_user=Depends(get_current_user)):
+    updated = update_game_status(game_id, update.status, current_user["id"])
 
     if not updated:
         raise HTTPException(
@@ -358,8 +387,8 @@ def update_status(game_id: int, update: GameStatusUpdate):
 
 
 @app.patch("/games/{game_id}/notes")
-def update_notes(game_id: int, update: GameNotesUpdate):
-    updated = update_game_notes(game_id, update.notes)
+def update_notes(game_id: int, update: GameNotesUpdate, current_user=Depends(get_current_user)):
+    updated = update_game_notes(game_id, update.notes, current_user["id"])
 
     if not updated:
         raise HTTPException(
@@ -378,6 +407,7 @@ def update_notes(game_id: int, update: GameNotesUpdate):
 def update_game_details_endpoint(
     game_id: int,
     details: GameDetailsUpdate,
+    current_user=Depends(get_current_user),
 ):
     updates = details.model_dump(exclude_unset=True)
 
@@ -396,7 +426,7 @@ def update_game_details_endpoint(
                 detail="Game name cannot be empty",
             )
 
-    updated = update_game_details(game_id, updates)
+    updated = update_game_details(game_id, updates, current_user["id"])
 
     if not updated:
         raise HTTPException(
@@ -406,13 +436,13 @@ def update_game_details_endpoint(
 
     return {
         "message": "Game details updated successfully",
-        "game": get_game_by_id(game_id),
+        "game": get_game_by_id(game_id, current_user["id"]),
     }
 
 
 @app.delete("/games/{game_id}")
-def remove_game(game_id: int):
-    deleted = delete_game(game_id)
+def remove_game(game_id: int, current_user=Depends(get_current_user)):
+    deleted = delete_game(game_id, current_user["id"])
 
     if not deleted:
         raise HTTPException(
@@ -465,35 +495,6 @@ def login(user: UserLogin):
     return {"access_token": access_token,
             "token_type": "bearer",
             }
-
-
-def get_current_user(token: str = Depends(oauth2_scheme)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    payload = verify_access_token(token)
-    if payload is None:
-        raise credentials_exception
-
-    sub = payload.get("sub")
-    if sub is None:
-        raise credentials_exception
-
-    try:
-        user_id = int(sub)
-    except (TypeError, ValueError):
-        raise credentials_exception
-
-    if user_id <= 0:
-        raise credentials_exception
-
-    user = get_user_by_id(user_id)
-    if user is None:
-        raise credentials_exception
-
-    return user
 
 
 @app.get("/auth/me")

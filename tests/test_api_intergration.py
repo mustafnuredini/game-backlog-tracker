@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from auth import create_access_token
 
 import api
 import database
@@ -15,6 +16,12 @@ def test_client(tmp_path, monkeypatch):
     test_user_id = database.create_user(
         "testuser", "test@example.com", "hash1", db_path=db_path
     )
+
+    # Mock get_user_by_id for auth
+    def mock_get_user(user_id, db_path=db_path):
+        return database.get_user_by_id(user_id, db_path=db_path)
+
+    monkeypatch.setattr(api, "get_user_by_id", mock_get_user)
 
     # Connect the API to the temporary test database.
     monkeypatch.setattr(
@@ -39,15 +46,15 @@ def test_client(tmp_path, monkeypatch):
     monkeypatch.setattr(
         api,
         "update_game_status",
-        lambda game_id, status: database.update_game_status(
-            game_id, status, db_path=db_path
+        lambda game_id, status, user_id: database.update_game_status(
+            game_id, status, user_id, db_path=db_path
         ),
     )
     monkeypatch.setattr(
         api,
         "delete_game",
-        lambda game_id: database.delete_game(
-            game_id, db_path=db_path
+        lambda game_id, user_id: database.delete_game(
+            game_id, user_id, db_path=db_path
         ),
     )
     monkeypatch.setattr(
@@ -55,13 +62,29 @@ def test_client(tmp_path, monkeypatch):
         "get_game_stats",
         lambda: database.get_game_stats(db_path=db_path),
     )
+    monkeypatch.setattr(
+        api,
+        "get_game_by_id",
+        lambda game_id, user_id: database.get_game_by_id(
+            game_id, user_id, db_path=db_path
+        ),
+    )
 
-    return TestClient(api.app)
+    return TestClient(api.app), test_user_id
+
+
+def get_auth_headers(test_user_id):
+    """Generate authorization headers with a valid token for testing."""
+    token = create_access_token(test_user_id)
+    return {"Authorization": f"Bearer {token}"}
 
 
 def test_complete_game_lifecycle(test_client):
+    client, test_user_id = test_client
+    auth_headers = get_auth_headers(test_user_id)
+
     # 1. Create a game.
-    create_response = test_client.post(
+    create_response = client.post(
         "/games",
         json={
             "rawg_id": 987654,
@@ -75,7 +98,7 @@ def test_complete_game_lifecycle(test_client):
     game_id = create_response.json()["id"]
 
     # 2. Retrieve the game.
-    list_response = test_client.get("/games")
+    list_response = client.get("/games")
 
     assert list_response.status_code == 200
     assert list_response.json()["total"] == 1
@@ -85,26 +108,30 @@ def test_complete_game_lifecycle(test_client):
     )
 
     # 3. Update its status.
-    update_response = test_client.patch(
+    update_response = client.patch(
         f"/games/{game_id}",
         json={"status": "Playing"},
+        headers=auth_headers,
     )
 
     assert update_response.status_code == 200
 
-    updated_games = test_client.get("/games").json()
+    updated_games = client.get("/games").json()
     assert updated_games["games"][0]["status"] == "Playing"
 
     # 4. Delete the game.
-    delete_response = test_client.delete(
-        f"/games/{game_id}"
+    delete_response = client.delete(
+        f"/games/{game_id}",
+        headers=auth_headers,
     )
 
     assert delete_response.status_code == 200
-    assert test_client.get("/games").json()["games"] == []
+    assert client.get("/games").json()["games"] == []
 
 
 def test_duplicate_game_is_rejected(test_client):
+    client, test_user_id = test_client
+
     game_data = {
         "rawg_id": 987654,
         "name": "Integration Test Game",
@@ -112,12 +139,12 @@ def test_duplicate_game_is_rejected(test_client):
         "rating": 4.5,
     }
 
-    first_response = test_client.post(
+    first_response = client.post(
         "/games",
         json=game_data,
     )
 
-    second_response = test_client.post(
+    second_response = client.post(
         "/games",
         json=game_data,
     )
@@ -125,13 +152,13 @@ def test_duplicate_game_is_rejected(test_client):
     assert first_response.status_code == 201
     assert second_response.status_code == 409
 
-    games = test_client.get("/games").json()
+    games = client.get("/games").json()
     assert games["total"] == 1
     assert len(games["games"]) == 1
 
 
 def test_get_game_stats_integration(test_client):
-    client = test_client
+    client, test_user_id = test_client
 
     client.post(
         "/games",

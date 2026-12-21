@@ -52,15 +52,18 @@ def test_get_games(test_db):
 
 
 def test_get_game_by_id(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+
     game_id = add_game(
         12345,
         "Elden Ring",
         "2022-02-25",
         4.5,
         db_path=test_db,
+        user_id=alice_id,
     )
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
 
     assert game is not None
     assert game["id"] == game_id
@@ -69,8 +72,21 @@ def test_get_game_by_id(test_db):
 
 
 def test_get_nonexistent_game_by_id(test_db):
-    game = get_game_by_id(99999, db_path=test_db)
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    game = get_game_by_id(99999, alice_id, db_path=test_db)
 
+    assert game is None
+
+
+def test_get_game_by_id_requires_owning_user(test_db):
+    """A user cannot retrieve another user's game by guessing its ID."""
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    game_id = add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+
+    # Bob tries to access Alice's game
+    game = get_game_by_id(game_id, bob_id, db_path=test_db)
     assert game is None
 
 
@@ -108,6 +124,7 @@ def test_update_game_status(test_db):
     result = update_game_status(
         game_id,
         "Playing",
+        alice_id,
         db_path=test_db,
     )
 
@@ -118,16 +135,19 @@ def test_update_game_status(test_db):
 
 
 def test_update_game_status_rejects_invalid_status(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         12345,
         "Elden Ring",
         db_path=test_db,
+        user_id=alice_id,
     )
 
     with pytest.raises(ValueError):
         update_game_status(
             game_id,
             "In Progress",
+            alice_id,
             db_path=test_db,
         )
 
@@ -137,41 +157,47 @@ def test_delete_game(test_db):
 
     game_id = add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
 
-    result = delete_game(game_id, db_path=test_db)
+    result = delete_game(game_id, alice_id, db_path=test_db)
 
     assert result is True
     assert get_games(user_id=alice_id, db_path=test_db) == []
 
 
 def test_delete_nonexistent_game(test_db):
-    result = delete_game(99999, db_path=test_db)
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    result = delete_game(99999, alice_id, db_path=test_db)
 
     assert result is False
 
 
 def test_update_game_notes(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         12345,
         "Elden Ring",
         db_path=test_db,
+        user_id=alice_id,
     )
 
     result = update_game_notes(
         game_id,
         "Play with friends.",
+        alice_id,
         db_path=test_db,
     )
 
     assert result is True
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
     assert game["notes"] == "Play with friends."
 
 
 def test_update_nonexistent_game_notes(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     result = update_game_notes(
         99999,
         "Some notes",
+        alice_id,
         db_path=test_db,
     )
 
@@ -179,72 +205,81 @@ def test_update_nonexistent_game_notes(test_db):
 
 
 def test_update_game_notes_empty(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         12345,
         "Elden Ring",
         db_path=test_db,
+        user_id=alice_id,
     )
 
     # First set some notes
-    update_game_notes(game_id, "Initial notes", db_path=test_db)
+    update_game_notes(game_id, "Initial notes", alice_id, db_path=test_db)
 
     # Then clear them
-    result = update_game_notes(game_id, "", db_path=test_db)
+    result = update_game_notes(game_id, "", alice_id, db_path=test_db)
 
     assert result is True
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
     assert game["notes"] == ""
 
 
 def test_update_game_notes_long(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         12345,
         "Elden Ring",
         db_path=test_db,
+        user_id=alice_id,
     )
 
     long_notes = "a" * 2000
-    result = update_game_notes(game_id, long_notes, db_path=test_db)
+    result = update_game_notes(game_id, long_notes, alice_id, db_path=test_db)
 
     assert result is True
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
     assert game["notes"] == long_notes
 
 
 def test_update_game_notes_special_characters(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         12345,
         "Elden Ring",
         db_path=test_db,
+        user_id=alice_id,
     )
 
     special_notes = "Notes with 'quotes', \"double quotes\", & ampersand, <tags>, and 新しい"
-    result = update_game_notes(game_id, special_notes, db_path=test_db)
+    result = update_game_notes(game_id, special_notes, alice_id, db_path=test_db)
 
     assert result is True
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
     assert game["notes"] == special_notes
 
 
 def test_update_game_details_single_field(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         3498,
         "Grand Theft Auto V",
         "2013-09-17",
         4.5,
         db_path=test_db,
+        user_id=alice_id,
     )
 
     update_game_details(
         game_id,
         {"rating": 4.8},
+        alice_id,
         db_path=test_db,
     )
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
 
     assert game["rating"] == 4.8
     assert game["name"] == "Grand Theft Auto V"
@@ -252,30 +287,35 @@ def test_update_game_details_single_field(test_db):
 
 
 def test_update_game_details_multiple_fields(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     game_id = add_game(
         3498,
         "Grand Theft Auto V",
         "2013-09-17",
         4.5,
         db_path=test_db,
+        user_id=alice_id,
     )
 
     update_game_details(
         game_id,
         {"name": "GTA V", "rating": 4.9},
+        alice_id,
         db_path=test_db,
     )
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
 
     assert game["name"] == "GTA V"
     assert game["rating"] == 4.9
 
 
 def test_update_game_details_game_not_found(test_db):
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
     result = update_game_details(
         999,
         {"rating": 4.8},
+        alice_id,
         db_path=test_db,
     )
 
@@ -283,9 +323,12 @@ def test_update_game_details_game_not_found(test_db):
 
 
 def test_get_game_stats(test_db):
-    add_game(3498, "GTA V", "2013-09-17", 4.5, db_path=test_db)
-    add_game(3328, "The Witcher 3", "2015-05-18", 5.0, db_path=test_db)
-    add_game(9999, "Unreleased Game", None, None, db_path=test_db)
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    add_game(3498, "GTA V", "2013-09-17", 4.5, db_path=test_db, user_id=alice_id)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+    add_game(3328, "The Witcher 3", "2015-05-18", 5.0, db_path=test_db, user_id=bob_id)
+    charlie_id = create_user("charlie", "charlie@example.com", "hash3", db_path=test_db)
+    add_game(9999, "Unreleased Game", None, None, db_path=test_db, user_id=charlie_id)
 
     stats = get_game_stats(db_path=test_db)
 
@@ -309,11 +352,14 @@ def test_get_game_stats_empty_database(test_db):
 
 
 def test_get_game_stats_different_statuses(test_db):
-    game1 = add_game(3498, "GTA V", db_path=test_db)
-    game2 = add_game(3328, "The Witcher 3", db_path=test_db)
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
 
-    update_game_status(game1, "Playing", db_path=test_db)
-    update_game_status(game2, "Completed", db_path=test_db)
+    game1 = add_game(3498, "GTA V", db_path=test_db, user_id=alice_id)
+    game2 = add_game(3328, "The Witcher 3", db_path=test_db, user_id=bob_id)
+
+    update_game_status(game1, "Playing", alice_id, db_path=test_db)
+    update_game_status(game2, "Completed", bob_id, db_path=test_db)
 
     stats = get_game_stats(db_path=test_db)
 
@@ -542,8 +588,8 @@ def test_same_rawg_game_can_belong_to_different_users(test_db):
     assert bob_game_id > 0
     assert alice_game_id != bob_game_id
 
-    alice_game = get_game_by_id(alice_game_id, db_path=test_db)
-    bob_game = get_game_by_id(bob_game_id, db_path=test_db)
+    alice_game = get_game_by_id(alice_game_id, alice_id, db_path=test_db)
+    bob_game = get_game_by_id(bob_game_id, bob_id, db_path=test_db)
 
     assert alice_game["rawg_id"] == 12345
     assert alice_game["user_id"] == alice_id
@@ -570,7 +616,7 @@ def test_existing_unassigned_games_preserved_on_reinitialize(test_db):
 
     initialize_db(test_db)
 
-    game = get_game_by_id(game_id, db_path=test_db)
+    game = get_game_by_id(game_id, None, db_path=test_db)
     assert game is not None
     assert game["id"] == game_id
     assert game["name"] == "Unassigned Game"
@@ -660,7 +706,7 @@ def test_database_with_composite_constraint_initialized_repeatedly(tmp_path):
         initialize_db(db_path)
 
         # Game should still exist with same ID
-        game = get_game_by_id(game_id, db_path=db_path)
+        game = get_game_by_id(game_id, alice_id, db_path=db_path)
         assert game is not None
         assert game["id"] == game_id
         assert game["name"] == "Test Game"

@@ -2,9 +2,24 @@ import pytest
 import api
 import sqlite3
 from fastapi.testclient import TestClient
+from auth import create_access_token
 
 
 client = TestClient(api.app)
+
+# Test user for authenticated requests
+TEST_USER = {
+    "id": 1,
+    "username": "testuser",
+    "email": "test@example.com",
+    "hashed_password": "hashed_password",
+}
+
+
+def get_auth_headers(user_id=TEST_USER["id"]):
+    """Generate authorization headers with a valid token for testing."""
+    token = create_access_token(user_id)
+    return {"Authorization": f"Bearer {token}"}
 
 
 def test_create_game_success(monkeypatch):
@@ -73,12 +88,17 @@ def test_update_game_status_success(monkeypatch):
     monkeypatch.setattr(
         api,
         "update_game_status",
-        lambda game_id, status: True,
+        lambda game_id, status, user_id: True,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/1",
         json={"status": "Playing"},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -90,21 +110,32 @@ def test_update_nonexistent_game_returns_404(monkeypatch):
     monkeypatch.setattr(
         api,
         "update_game_status",
-        lambda game_id, status: False,
+        lambda game_id, status, user_id: False,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/99999",
         json={"status": "Completed"},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 404
 
 
-def test_update_game_status_rejects_invalid_status():
+def test_update_game_status_rejects_invalid_status(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     response = client.patch(
         "/games/1",
         json={"status": "In Progress"},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 422
@@ -114,10 +145,14 @@ def test_delete_game_success(monkeypatch):
     monkeypatch.setattr(
         api,
         "delete_game",
-        lambda game_id: True,
+        lambda game_id, user_id: True,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
-    response = client.delete("/games/1")
+    response = client.delete("/games/1", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["message"] == (
@@ -129,10 +164,14 @@ def test_delete_nonexistent_game_returns_404(monkeypatch):
     monkeypatch.setattr(
         api,
         "delete_game",
-        lambda game_id: False,
+        lambda game_id, user_id: False,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
-    response = client.delete("/games/99999")
+    response = client.delete("/games/99999", headers=get_auth_headers())
 
     assert response.status_code == 404
     assert response.json()["detail"] == (
@@ -506,7 +545,7 @@ def test_list_games_combines_search_and_status(monkeypatch):
 def test_get_game_by_id_returns_game(monkeypatch):
     monkeypatch.setattr(
         "api.get_game_by_id",
-        lambda game_id: {
+        lambda game_id, user_id: {
             "id": 1,
             "rawg_id": 3498,
             "name": "Grand Theft Auto V",
@@ -516,8 +555,12 @@ def test_get_game_by_id_returns_game(monkeypatch):
             "notes": "",
         },
     )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games/1")
+    response = client.get("/games/1", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["id"] == 1
@@ -528,10 +571,14 @@ def test_get_game_by_id_returns_game(monkeypatch):
 def test_get_game_by_id_returns_404(monkeypatch):
     monkeypatch.setattr(
         "api.get_game_by_id",
-        lambda game_id: None,
+        lambda game_id, user_id: None,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games/999999")
+    response = client.get("/games/999999", headers=get_auth_headers())
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Game with ID 999999 not found."
@@ -540,12 +587,17 @@ def test_get_game_by_id_returns_404(monkeypatch):
 def test_update_game_notes(monkeypatch):
     monkeypatch.setattr(
         "api.update_game_notes",
-        lambda game_id, notes: True,
+        lambda game_id, notes, user_id: True,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/1/notes",
         json={"notes": "Play with friends."},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -557,22 +609,33 @@ def test_update_game_notes(monkeypatch):
 def test_update_game_notes_not_found(monkeypatch):
     monkeypatch.setattr(
         "api.update_game_notes",
-        lambda game_id, notes: False,
+        lambda game_id, notes, user_id: False,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/999999/notes",
         json={"notes": "Test notes"},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Game with ID 999999 not found."
 
 
-def test_update_game_notes_too_long():
+def test_update_game_notes_too_long(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     response = client.patch(
         "/games/1/notes",
         json={"notes": "a" * 2001},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 422
@@ -581,12 +644,17 @@ def test_update_game_notes_too_long():
 def test_update_game_notes_empty(monkeypatch):
     monkeypatch.setattr(
         "api.update_game_notes",
-        lambda game_id, notes: True,
+        lambda game_id, notes, user_id: True,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/1/notes",
         json={"notes": ""},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -596,13 +664,18 @@ def test_update_game_notes_empty(monkeypatch):
 def test_update_game_notes_long(monkeypatch):
     monkeypatch.setattr(
         "api.update_game_notes",
-        lambda game_id, notes: True,
+        lambda game_id, notes, user_id: True,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     long_notes = "a" * 2000
     response = client.patch(
         "/games/1/notes",
         json={"notes": long_notes},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -612,13 +685,18 @@ def test_update_game_notes_long(monkeypatch):
 def test_update_game_notes_special_characters(monkeypatch):
     monkeypatch.setattr(
         "api.update_game_notes",
-        lambda game_id, notes: True,
+        lambda game_id, notes, user_id: True,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     special_notes = "Notes with 'quotes', \"double quotes\", & ampersand, <tags>, and 新しい"
     response = client.patch(
         "/games/1/notes",
         json={"notes": special_notes},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -638,16 +716,21 @@ def test_update_game_details_rating_only(monkeypatch):
 
     monkeypatch.setattr(
         "api.update_game_details",
-        lambda game_id, updates: True,
+        lambda game_id, updates, user_id: True,
     )
     monkeypatch.setattr(
         "api.get_game_by_id",
-        lambda game_id: game,
+        lambda game_id, user_id: game,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/1/details",
         json={"rating": 4.9},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -665,14 +748,18 @@ def test_update_game_details_multiple_fields(monkeypatch):
         "notes": "",
     }
 
-    def mock_update(game_id, updates):
+    def mock_update(game_id, updates, user_id):
         game.update(updates)
         return True
 
     monkeypatch.setattr("api.update_game_details", mock_update)
     monkeypatch.setattr(
         "api.get_game_by_id",
-        lambda game_id: game,
+        lambda game_id, user_id: game,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
@@ -681,6 +768,7 @@ def test_update_game_details_multiple_fields(monkeypatch):
             "name": "GTA V",
             "rating": 4.9,
         },
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200
@@ -691,30 +779,47 @@ def test_update_game_details_multiple_fields(monkeypatch):
 def test_update_game_details_not_found(monkeypatch):
     monkeypatch.setattr(
         "api.update_game_details",
-        lambda game_id, updates: False,
+        lambda game_id, updates, user_id: False,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/999/details",
         json={"rating": 4.8},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 404
 
 
-def test_update_game_details_empty_request():
+def test_update_game_details_empty_request(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     response = client.patch(
         "/games/1/details",
         json={},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 422
 
 
 def test_update_game_details_blank_name(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     response = client.patch(
         "/games/1/details",
         json={"name": "   "},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 422
@@ -731,19 +836,24 @@ def test_update_game_details_clear_rating(monkeypatch):
         "notes": "",
     }
 
-    def mock_update(game_id, updates):
+    def mock_update(game_id, updates, user_id):
         game.update(updates)
         return True
 
     monkeypatch.setattr("api.update_game_details", mock_update)
     monkeypatch.setattr(
         "api.get_game_by_id",
-        lambda game_id: game,
+        lambda game_id, user_id: game,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.patch(
         "/games/1/details",
         json={"rating": None},
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 200

@@ -103,8 +103,8 @@ def test_migrate_allows_same_rawg_for_different_users(tmp_path):
     assert bob_game_id > 0
     assert alice_game_id != bob_game_id
 
-    alice_game = get_game_by_id(alice_game_id, db_path=db_path)
-    bob_game = get_game_by_id(bob_game_id, db_path=db_path)
+    alice_game = get_game_by_id(alice_game_id, alice_id, db_path=db_path)
+    bob_game = get_game_by_id(bob_game_id, bob_id, db_path=db_path)
 
     assert alice_game["rawg_id"] == 99999
     assert alice_game["user_id"] == alice_id
@@ -257,7 +257,7 @@ def test_migrate_unassigned_games_preserved(tmp_path):
     # Old games already have NULL user_id by default
     initialize_db(db_path)
 
-    game = get_game_by_id(1, db_path=db_path)
+    game = get_game_by_id(1, None, db_path=db_path)
     assert game is not None
     assert game["user_id"] is None  # Unassigned
 

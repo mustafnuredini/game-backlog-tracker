@@ -391,13 +391,20 @@ def get_game_by_rawg_id(rawg_id, db_path=DB_PATH):
         return dict(row) if row else None
 
 
-def get_game_by_id(game_id, db_path=DB_PATH):
+def get_game_by_id(game_id, user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
-        row = execute_query(
-            connection,
-            "SELECT * FROM games WHERE id = ?",
-            (game_id,),
-        ).fetchone()
+        if user_id is None:
+            row = execute_query(
+                connection,
+                "SELECT * FROM games WHERE id = ? AND user_id IS NULL",
+                (game_id,),
+            ).fetchone()
+        else:
+            row = execute_query(
+                connection,
+                "SELECT * FROM games WHERE id = ? AND user_id = ?",
+                (game_id, user_id),
+            ).fetchone()
 
         return dict(row) if row else None
 
@@ -464,7 +471,7 @@ def get_game_stats(db_path=DB_PATH):
         }
 
 
-def update_game_status(game_id, status, db_path=DB_PATH):
+def update_game_status(game_id, status, user_id, db_path=DB_PATH):
     valid_statuses = {
         "Want to Play",
         "Playing",
@@ -481,30 +488,30 @@ def update_game_status(game_id, status, db_path=DB_PATH):
             """
             UPDATE games
             SET status = ?
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
             """,
-            (status, game_id),
+            (status, game_id, user_id),
         )
 
         return cursor.rowcount > 0
 
 
-def update_game_notes(game_id, notes, db_path=DB_PATH):
+def update_game_notes(game_id, notes, user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
         cursor = execute_query(
             connection,
             """
             UPDATE games
             SET notes = ?
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
             """,
-            (notes, game_id),
+            (notes, game_id, user_id),
         )
 
         return cursor.rowcount > 0
 
 
-def update_game_details(game_id, updates, db_path=DB_PATH):
+def update_game_details(game_id, updates, user_id, db_path=DB_PATH):
     if not updates:
         return False
 
@@ -537,6 +544,7 @@ def update_game_details(game_id, updates, db_path=DB_PATH):
 
     values = list(updates.values())
     values.append(game_id)
+    values.append(user_id)
 
     with get_connection(db_path) as connection:
         cursor = execute_query(
@@ -544,7 +552,7 @@ def update_game_details(game_id, updates, db_path=DB_PATH):
             f"""
             UPDATE games
             SET {fields}
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
             """,
             values,
         )
@@ -552,12 +560,12 @@ def update_game_details(game_id, updates, db_path=DB_PATH):
         return cursor.rowcount > 0
 
 
-def delete_game(game_id, db_path=DB_PATH):
+def delete_game(game_id, user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
         cursor = execute_query(
             connection,
-            "DELETE FROM games WHERE id = ?",
-            (game_id,),
+            "DELETE FROM games WHERE id = ? AND user_id = ?",
+            (game_id, user_id),
         )
 
         return cursor.rowcount > 0
