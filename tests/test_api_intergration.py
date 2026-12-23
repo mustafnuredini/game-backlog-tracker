@@ -27,21 +27,19 @@ def test_client(tmp_path, monkeypatch):
     monkeypatch.setattr(
         api,
         "get_games",
-        lambda: database.get_games(test_user_id, db_path=db_path),
+        lambda user_id=None: database.get_games(test_user_id, db_path=db_path),
     )
     monkeypatch.setattr(
         api,
         "get_game_by_rawg_id",
-        lambda rawg_id: database.get_game_by_rawg_id(
-            rawg_id, db_path=db_path
+        lambda rawg_id, user_id: database.get_game_by_rawg_id(
+            rawg_id, user_id, db_path=db_path
         ),
     )
     monkeypatch.setattr(
         api,
         "add_game",
-        lambda **kwargs: database.add_game(
-            user_id=test_user_id, **kwargs, db_path=db_path
-        ),
+        lambda **kwargs: database.add_game(**kwargs, db_path=db_path),
     )
     monkeypatch.setattr(
         api,
@@ -92,13 +90,14 @@ def test_complete_game_lifecycle(test_client):
             "released": "2025-01-01",
             "rating": 4.5,
         },
+        headers=auth_headers,
     )
 
     assert create_response.status_code == 201
     game_id = create_response.json()["id"]
 
     # 2. Retrieve the game.
-    list_response = client.get("/games")
+    list_response = client.get("/games", headers=auth_headers)
 
     assert list_response.status_code == 200
     assert list_response.json()["total"] == 1
@@ -116,7 +115,7 @@ def test_complete_game_lifecycle(test_client):
 
     assert update_response.status_code == 200
 
-    updated_games = client.get("/games").json()
+    updated_games = client.get("/games", headers=auth_headers).json()
     assert updated_games["games"][0]["status"] == "Playing"
 
     # 4. Delete the game.
@@ -126,11 +125,12 @@ def test_complete_game_lifecycle(test_client):
     )
 
     assert delete_response.status_code == 200
-    assert client.get("/games").json()["games"] == []
+    assert client.get("/games", headers=auth_headers).json()["games"] == []
 
 
 def test_duplicate_game_is_rejected(test_client):
     client, test_user_id = test_client
+    auth_headers = get_auth_headers(test_user_id)
 
     game_data = {
         "rawg_id": 987654,
@@ -142,23 +142,26 @@ def test_duplicate_game_is_rejected(test_client):
     first_response = client.post(
         "/games",
         json=game_data,
+        headers=auth_headers,
     )
 
     second_response = client.post(
         "/games",
         json=game_data,
+        headers=auth_headers,
     )
 
     assert first_response.status_code == 201
     assert second_response.status_code == 409
 
-    games = client.get("/games").json()
+    games = client.get("/games", headers=auth_headers).json()
     assert games["total"] == 1
     assert len(games["games"]) == 1
 
 
 def test_get_game_stats_integration(test_client):
     client, test_user_id = test_client
+    auth_headers = get_auth_headers(test_user_id)
 
     client.post(
         "/games",
@@ -168,6 +171,7 @@ def test_get_game_stats_integration(test_client):
             "released": "2013-09-17",
             "rating": 4.5,
         },
+        headers=auth_headers,
     )
 
     client.post(
@@ -178,6 +182,7 @@ def test_get_game_stats_integration(test_client):
             "released": "2015-05-18",
             "rating": 5.0,
         },
+        headers=auth_headers,
     )
 
     response = client.get("/games/stats")

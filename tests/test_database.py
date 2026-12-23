@@ -6,6 +6,7 @@ from database import (
     add_game,
     get_games,
     get_game_by_id,
+    get_game_by_rawg_id,
     get_game_stats,
     initialize_db,
     update_game_status,
@@ -472,13 +473,15 @@ def test_get_games_per_user(test_db):
     assert all(g["name"] != "Legacy Game" for g in bob_games)
 
 
-def test_get_games_requires_user_id(test_db):
-    """Test that get_games raises TypeError when user_id is not provided."""
-    # Adding games without user_id for legacy testing
-    add_game(111, "Legacy Game", db_path=test_db, user_id=None)
+def test_get_games_returns_all_when_user_id_is_none(test_db):
+    """Test that get_games returns all games when user_id is None (backward compat)."""
+    add_game(111, "Game A", db_path=test_db, user_id=None)
+    add_game(112, "Game B", db_path=test_db, user_id=None)
 
-    with pytest.raises(TypeError):
-        get_games(db_path=test_db)
+    games = get_games(None, db_path=test_db)
+
+    assert len(games) == 2
+    assert {g["name"] for g in games} == {"Game A", "Game B"}
 
 
 # User tests
@@ -773,3 +776,75 @@ def test_database_without_old_or_new_constraint_gets_composite(tmp_path):
         rows = list(conn.execute("SELECT * FROM games").fetchall())
         assert len(rows) == 2
         assert {r["name"] for r in rows} == {"Game A", "Game B"}
+
+
+# Tests for get_game_by_rawg_id scoping
+def test_get_game_by_rawg_id_finds_user_game(test_db):
+    """Alice can find her game by RAWG ID."""
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+
+    game = get_game_by_rawg_id(12345, alice_id, db_path=test_db)
+
+    assert game is not None
+    assert game["name"] == "Elden Ring"
+    assert game["user_id"] == alice_id
+
+
+def test_get_game_by_rawg_id_different_user_returns_none(test_db):
+    """Bob gets None when looking up Alice's game."""
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+
+    game = get_game_by_rawg_id(12345, bob_id, db_path=test_db)
+
+    assert game is None
+
+
+def test_get_game_by_rawg_id_different_users_same_rawg_id(test_db):
+    """Alice and Bob can each find their own copy of the same RAWG game."""
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+    add_game(12345, "Elden Ring", db_path=test_db, user_id=bob_id)
+
+    alice_game = get_game_by_rawg_id(12345, alice_id, db_path=test_db)
+    bob_game = get_game_by_rawg_id(12345, bob_id, db_path=test_db)
+
+    assert alice_game is not None
+    assert alice_game["user_id"] == alice_id
+    assert bob_game is not None
+    assert bob_game["user_id"] == bob_id
+    assert alice_game["id"] != bob_game["id"]
+
+
+def test_get_game_by_rawg_id_nonexistent_returns_none(test_db):
+    """A lookup for a nonexistent RAWG ID returns None."""
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+
+    game = get_game_by_rawg_id(999999, alice_id, db_path=test_db)
+
+    assert game is None
+
+
+def test_get_game_by_rawg_id_none_user_id_finds_unassigned(test_db):
+    """A None user ID only finds unassigned games."""
+    # Insert an unassigned game
+    add_game(111, "Unassigned Game", db_path=test_db, user_id=None)
+
+    # Alice's games
+    alice_id = create_user("alice", "alice@example.com", "hash1", db_path=test_db)
+    add_game(222, "Alice's Game", db_path=test_db, user_id=alice_id)
+
+    # Lookup with None user_id should find the unassigned game
+    game = get_game_by_rawg_id(111, None, db_path=test_db)
+
+    assert game is not None
+    assert game["name"] == "Unassigned Game"
+    assert game["user_id"] is None
+
+    # But Alice should not see this game when using her user_id
+    alice_game = get_game_by_rawg_id(111, alice_id, db_path=test_db)
+    assert alice_game is None

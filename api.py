@@ -150,6 +150,7 @@ def health_check():
 
 @app.get("/games")
 def list_games(
+    current_user=Depends(get_current_user),
     status: str | None = Query(default=None),
     search: str | None = Query(default=None),
     sort_by: str = Query(default="name"),
@@ -157,7 +158,7 @@ def list_games(
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
-    games = get_games()
+    games = get_games(current_user["id"])
 
     if search is not None:
         search_term = search.strip().lower()
@@ -330,8 +331,8 @@ def get_game(game_id: int, current_user=Depends(get_current_user)):
 
 
 @app.post("/games", status_code=201)
-def create_game(game: GameCreate):
-    existing_game = get_game_by_rawg_id(game.rawg_id)
+def create_game(game: GameCreate, current_user=Depends(get_current_user)):
+    existing_game = get_game_by_rawg_id(game.rawg_id, current_user["id"])
 
     if existing_game:
         raise HTTPException(
@@ -350,6 +351,7 @@ def create_game(game: GameCreate):
             ),
             rating=game.rating,
             image_url=game.image_url,
+            user_id=current_user["id"],
         )
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(

@@ -355,38 +355,64 @@ def add_game(
         return cursor.fetchone()["id"]
 
 
-def get_games(user_id, db_path=DB_PATH):
+def get_games(user_id=None, db_path=DB_PATH):
     with get_connection(db_path) as connection:
-        rows = execute_query(
-            connection,
-            """
-            SELECT
-                id,
-                rawg_id,
-                name,
-                released,
-                rating,
-                image_url,
-                status,
-                notes,
-                user_id
-            FROM games
-            WHERE user_id = ?
-            ORDER BY LOWER(name)
-            """,
-            (user_id,),
-        ).fetchall()
+        if user_id is not None:
+            rows = execute_query(
+                connection,
+                """
+                SELECT
+                    id,
+                    rawg_id,
+                    name,
+                    released,
+                    rating,
+                    image_url,
+                    status,
+                    notes,
+                    user_id
+                FROM games
+                WHERE user_id = ?
+                ORDER BY LOWER(name)
+                """,
+                (user_id,),
+            ).fetchall()
+        else:
+            rows = execute_query(
+                connection,
+                """
+                SELECT
+                    id,
+                    rawg_id,
+                    name,
+                    released,
+                    rating,
+                    image_url,
+                    status,
+                    notes,
+                    user_id
+                FROM games
+                ORDER BY LOWER(name)
+                """,
+            ).fetchall()
 
         return [dict(row) for row in rows]
 
 
-def get_game_by_rawg_id(rawg_id, db_path=DB_PATH):
+def get_game_by_rawg_id(rawg_id, user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
-        row = execute_query(
-            connection,
-            "SELECT * FROM games WHERE rawg_id = ?",
-            (rawg_id,),
-        ).fetchone()
+        if user_id is None:
+            row = execute_query(
+                connection,
+                "SELECT * FROM games WHERE rawg_id = ? AND user_id IS NULL",
+                (rawg_id,),
+            ).fetchone()
+        else:
+            row = execute_query(
+                connection,
+                "SELECT * FROM games WHERE rawg_id = ? AND user_id = ?",
+                (rawg_id, user_id),
+            ).fetchone()
 
         return dict(row) if row else None
 

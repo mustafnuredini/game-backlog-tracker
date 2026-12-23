@@ -26,12 +26,16 @@ def test_create_game_success(monkeypatch):
     monkeypatch.setattr(
         api,
         "get_game_by_rawg_id",
-        lambda rawg_id: None,
+        lambda rawg_id, user_id: None,
     )
     monkeypatch.setattr(
         api,
         "add_game",
         lambda **kwargs: 1,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.post(
@@ -42,6 +46,7 @@ def test_create_game_success(monkeypatch):
             "released": "2025-01-01",
             "rating": 4.2,
         },
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 201
@@ -54,7 +59,11 @@ def test_create_duplicate_game_returns_409(monkeypatch):
     monkeypatch.setattr(
         api,
         "get_game_by_rawg_id",
-        lambda rawg_id: {"id": 1, "name": "Test Game"},
+        lambda rawg_id, user_id: {"id": 1, "name": "Test Game"},
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.post(
@@ -63,6 +72,7 @@ def test_create_duplicate_game_returns_409(monkeypatch):
             "rawg_id": 999999,
             "name": "Test Game",
         },
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 409
@@ -71,7 +81,12 @@ def test_create_duplicate_game_returns_409(monkeypatch):
     )
 
 
-def test_create_game_rejects_invalid_data():
+def test_create_game_rejects_invalid_data(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     response = client.post(
         "/games",
         json={
@@ -79,6 +94,7 @@ def test_create_game_rejects_invalid_data():
             "name": "",
             "rating": 8,
         },
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 422
@@ -179,7 +195,12 @@ def test_delete_nonexistent_game_returns_404(monkeypatch):
     )
 
 
-def test_create_game_rejects_invalid_release_date():
+def test_create_game_rejects_invalid_release_date(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     response = client.post(
         "/games",
         json={
@@ -188,25 +209,29 @@ def test_create_game_rejects_invalid_release_date():
             "released": "not-a-date",
             "rating": 4.2,
         },
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 422
 
 
 def test_create_game_handles_database_duplicate(monkeypatch):
-    monkeypatch.setattr(
-        api,
-        "get_game_by_rawg_id",
-        lambda rawg_id: None,
-    )
-
     def raise_integrity_error(**kwargs):
         raise sqlite3.IntegrityError("UNIQUE constraint failed")
 
     monkeypatch.setattr(
         api,
+        "get_game_by_rawg_id",
+        lambda rawg_id, user_id: None,
+    )
+    monkeypatch.setattr(
+        api,
         "add_game",
         raise_integrity_error,
+    )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
     )
 
     response = client.post(
@@ -217,6 +242,7 @@ def test_create_game_handles_database_duplicate(monkeypatch):
             "released": "2025-01-01",
             "rating": 4.2,
         },
+        headers=get_auth_headers(),
     )
 
     assert response.status_code == 409
@@ -231,9 +257,13 @@ def test_list_games_returns_all_games(monkeypatch):
         {"id": 2, "name": "Minecraft", "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games")
+    response = client.get("/games", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 2
@@ -248,9 +278,13 @@ def test_list_games_filters_by_status(monkeypatch):
         {"id": 2, "name": "Minecraft", "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?status=Playing")
+    response = client.get("/games?status=Playing", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 1
@@ -265,9 +299,13 @@ def test_list_games_filters_by_status_case_insensitive(monkeypatch):
         {"id": 2, "name": "Minecraft", "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?status=playing")
+    response = client.get("/games?status=playing", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 1
@@ -281,9 +319,13 @@ def test_list_games_returns_empty_list_when_no_games_match(monkeypatch):
         {"id": 2, "name": "Minecraft", "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?status=Dropped")
+    response = client.get("/games?status=Dropped", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 0
@@ -296,9 +338,13 @@ def test_list_games_rejects_invalid_status(monkeypatch):
         {"id": 2, "name": "Minecraft", "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?status=banana")
+    response = client.get("/games?status=banana", headers=get_auth_headers())
 
     assert response.status_code == 422
     assert response.json()["detail"] == "Invalid status: banana"
@@ -312,9 +358,13 @@ def test_list_games_respects_limit_and_offset(monkeypatch):
         {"id": 4, "name": "Baldur's Gate 3", "status": "Want to Play"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=id&limit=2&offset=1")
+    response = client.get("/games?sort_by=id&limit=2&offset=1", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 4
@@ -332,9 +382,13 @@ def test_list_games_uses_default_limit(monkeypatch):
         for i in range(1, 13)
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=id")
+    response = client.get("/games?sort_by=id", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 12
@@ -345,7 +399,12 @@ def test_list_games_uses_default_limit(monkeypatch):
     assert response.json()["games"][-1]["name"] == "Game 10"
 
 
-def test_list_games_rejects_invalid_pagination_values():
+def test_list_games_rejects_invalid_pagination_values(monkeypatch):
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
+
     invalid_requests = [
         "/games?limit=0",
         "/games?limit=101",
@@ -353,7 +412,7 @@ def test_list_games_rejects_invalid_pagination_values():
     ]
 
     for url in invalid_requests:
-        response = client.get(url)
+        response = client.get(url, headers=get_auth_headers())
 
         assert response.status_code == 422
 
@@ -365,9 +424,13 @@ def test_list_games_sorts_by_name_ascending(monkeypatch):
         {"id": 3, "name": "Cyberpunk 2077", "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=name&sort_order=asc")
+    response = client.get("/games?sort_by=name&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -387,9 +450,13 @@ def test_list_games_sorts_by_name_descending(monkeypatch):
         {"id": 3, "name": "Cyberpunk 2077", "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=name&sort_order=desc")
+    response = client.get("/games?sort_by=name&sort_order=desc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -409,9 +476,13 @@ def test_list_games_sorts_by_rating_ascending(monkeypatch):
         {"id": 3, "name": "Cyberpunk 2077", "rating": 4.2, "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=rating&sort_order=asc")
+    response = client.get("/games?sort_by=rating&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -429,9 +500,13 @@ def test_list_games_rejects_invalid_sort_field(monkeypatch):
         {"id": 1, "name": "Elden Ring", "rating": 4.5, "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=release_date")
+    response = client.get("/games?sort_by=release_date", headers=get_auth_headers())
 
     assert response.status_code == 422
 
@@ -441,9 +516,13 @@ def test_list_games_rejects_invalid_sort_order(monkeypatch):
         {"id": 1, "name": "Elden Ring", "rating": 4.5, "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_order=random")
+    response = client.get("/games?sort_order=random", headers=get_auth_headers())
 
     assert response.status_code == 422
 
@@ -455,9 +534,13 @@ def test_list_games_places_unrated_games_last(monkeypatch):
         {"id": 3, "name": "Minecraft", "rating": 3.8, "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=rating&sort_order=asc")
+    response = client.get("/games?sort_by=rating&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -477,9 +560,13 @@ def test_list_games_places_unrated_games_last_descending(monkeypatch):
         {"id": 3, "name": "Minecraft", "rating": 3.8, "status": "Completed"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: sample_games)
+    monkeypatch.setattr("api.get_games", lambda user_id: sample_games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=rating&sort_order=desc")
+    response = client.get("/games?sort_by=rating&sort_order=desc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -495,15 +582,19 @@ def test_list_games_places_unrated_games_last_descending(monkeypatch):
 def test_list_games_searches_by_name(monkeypatch):
     monkeypatch.setattr(
         "api.get_games",
-        lambda: [
+        lambda user_id: [
             {"id": 1, "name": "Elden Ring", "rating": 4.5, "status": "Playing"},
             {"id": 2, "name": "The Witcher 3", "rating": 4.8, "status": "Completed"},
             {"id": 3, "name": "Elden Ring Nightreign",
                 "rating": 4.0, "status": "Want to Play"},
         ],
     )
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?search=ELDEN")
+    response = client.get("/games?search=ELDEN", headers=get_auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -514,11 +605,15 @@ def test_list_games_searches_by_name(monkeypatch):
 
 
 def test_list_games_search_returns_no_matches(monkeypatch):
-    monkeypatch.setattr("api.get_games", lambda: [
+    monkeypatch.setattr("api.get_games", lambda user_id: [
         {"id": 1, "name": "Elden Ring", "rating": 4.5, "status": "Playing"},
     ])
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?search=minecraft")
+    response = client.get("/games?search=minecraft", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 0
@@ -526,14 +621,18 @@ def test_list_games_search_returns_no_matches(monkeypatch):
 
 
 def test_list_games_combines_search_and_status(monkeypatch):
-    monkeypatch.setattr("api.get_games", lambda: [
+    monkeypatch.setattr("api.get_games", lambda user_id: [
         {"id": 1, "name": "Elden Ring", "rating": 4.5, "status": "Playing"},
         {"id": 2, "name": "Elden Ring Nightreign",
             "rating": 4.0, "status": "Want to Play"},
         {"id": 3, "name": "The Witcher 3", "rating": 4.8, "status": "Playing"},
     ])
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?search=elden&status=Playing")
+    response = client.get("/games?search=elden&status=Playing", headers=get_auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -870,9 +969,13 @@ def test_list_games_sort_by_released_ascending(monkeypatch):
             "rating": 3.5, "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: games)
+    monkeypatch.setattr("api.get_games", lambda user_id: games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=released&sort_order=asc")
+    response = client.get("/games?sort_by=released&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -893,9 +996,13 @@ def test_list_games_sort_by_released_descending(monkeypatch):
             "rating": 3.5, "status": "Playing"},
     ]
 
-    monkeypatch.setattr("api.get_games", lambda: games)
+    monkeypatch.setattr("api.get_games", lambda user_id: games)
+    monkeypatch.setattr(
+        "api.get_user_by_id",
+        lambda user_id: TEST_USER,
+    )
 
-    response = client.get("/games?sort_by=released&sort_order=desc")
+    response = client.get("/games?sort_by=released&sort_order=desc", headers=get_auth_headers())
 
     assert response.status_code == 200
 

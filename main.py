@@ -81,7 +81,7 @@ def save_game(game):
         print("Cannot save this game: RAWG ID is missing.")
         return
 
-    existing_game = get_game_by_rawg_id(rawg_id)
+    existing_game = get_game_by_rawg_id(rawg_id, user_id=None)
 
     if existing_game:
         print(f"{game.get('name', 'This game')} is already in your backlog.")
@@ -94,6 +94,7 @@ def save_game(game):
             released=game.get("released"),
             rating=game.get("rating"),
             image_url=game.get("background_image"),
+            user_id=None,
         )
     except Exception as error:
         print(f"Could not save game: {error}")
