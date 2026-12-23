@@ -313,8 +313,8 @@ def search_games_api(query: str):
 
 
 @app.get("/games/stats")
-def game_stats():
-    return get_game_stats()
+def game_stats(current_user=Depends(get_current_user)):
+    return get_game_stats(current_user["id"])
 
 
 @app.get("/games/{game_id}")

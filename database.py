@@ -435,47 +435,52 @@ def get_game_by_id(game_id, user_id, db_path=DB_PATH):
         return dict(row) if row else None
 
 
-def get_game_stats(db_path=DB_PATH):
+def get_game_stats(user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
 
         total_games = connection.execute(
-            "SELECT COUNT(*) AS total_games FROM games"
+            "SELECT COUNT(*) AS total_games FROM games WHERE user_id = ?",
+            (user_id,),
         ).fetchone()["total_games"]
 
         average_rating = connection.execute(
-            "SELECT AVG(rating) AS average_rating FROM games"
+            "SELECT AVG(rating) AS average_rating FROM games WHERE user_id = ?",
+            (user_id,),
         ).fetchone()["average_rating"]
 
         games_with_release_date = connection.execute("""
             SELECT COUNT(*) AS games_with_release_date
             FROM games
-            WHERE released IS NOT NULL
-            AND released != ''
-        """).fetchone()["games_with_release_date"]
+            WHERE user_id = ?
+              AND released IS NOT NULL
+              AND released != ''
+        """, (user_id,)).fetchone()["games_with_release_date"]
 
         games_without_release_date = connection.execute("""
             SELECT COUNT(*) AS games_without_release_date
             FROM games
-            WHERE released IS NULL
-            OR released = ''
-        """).fetchone()["games_without_release_date"]
+            WHERE user_id = ?
+              AND (released IS NULL OR released = '')
+        """, (user_id,)).fetchone()["games_without_release_date"]
 
         status_counts = connection.execute("""
             SELECT status, COUNT(*) AS count
             FROM games
+            WHERE user_id = ?
             GROUP BY status
-        """).fetchall()
+        """, (user_id,)).fetchall()
 
         release_counts = connection.execute("""
             SELECT
                 SUBSTR(released, 1, 4) AS year,
                 COUNT(*) AS count
             FROM games
-            WHERE released IS NOT NULL
+            WHERE user_id = ?
+              AND released IS NOT NULL
               AND released != ''
             GROUP BY year
             ORDER BY year
-        """).fetchall()
+        """, (user_id,)).fetchall()
 
         return {
             "total_games": total_games,

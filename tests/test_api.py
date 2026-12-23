@@ -364,7 +364,8 @@ def test_list_games_respects_limit_and_offset(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=id&limit=2&offset=1", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=id&limit=2&offset=1", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 4
@@ -430,7 +431,8 @@ def test_list_games_sorts_by_name_ascending(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=name&sort_order=asc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=name&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -456,7 +458,8 @@ def test_list_games_sorts_by_name_descending(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=name&sort_order=desc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=name&sort_order=desc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -482,7 +485,8 @@ def test_list_games_sorts_by_rating_ascending(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=rating&sort_order=asc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=rating&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -506,7 +510,8 @@ def test_list_games_rejects_invalid_sort_field(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=release_date", headers=get_auth_headers())
+    response = client.get("/games?sort_by=release_date",
+                          headers=get_auth_headers())
 
     assert response.status_code == 422
 
@@ -522,7 +527,8 @@ def test_list_games_rejects_invalid_sort_order(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_order=random", headers=get_auth_headers())
+    response = client.get("/games?sort_order=random",
+                          headers=get_auth_headers())
 
     assert response.status_code == 422
 
@@ -540,7 +546,8 @@ def test_list_games_places_unrated_games_last(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=rating&sort_order=asc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=rating&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -566,7 +573,8 @@ def test_list_games_places_unrated_games_last_descending(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=rating&sort_order=desc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=rating&sort_order=desc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -613,7 +621,8 @@ def test_list_games_search_returns_no_matches(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?search=minecraft", headers=get_auth_headers())
+    response = client.get("/games?search=minecraft",
+                          headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json()["total"] == 0
@@ -632,7 +641,8 @@ def test_list_games_combines_search_and_status(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?search=elden&status=Playing", headers=get_auth_headers())
+    response = client.get(
+        "/games?search=elden&status=Playing", headers=get_auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -975,7 +985,8 @@ def test_list_games_sort_by_released_ascending(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=released&sort_order=asc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=released&sort_order=asc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -1002,7 +1013,8 @@ def test_list_games_sort_by_released_descending(monkeypatch):
         lambda user_id: TEST_USER,
     )
 
-    response = client.get("/games?sort_by=released&sort_order=desc", headers=get_auth_headers())
+    response = client.get(
+        "/games?sort_by=released&sort_order=desc", headers=get_auth_headers())
 
     assert response.status_code == 200
 
@@ -1029,10 +1041,10 @@ def test_get_game_stats(monkeypatch):
 
     monkeypatch.setattr(
         "api.get_game_stats",
-        lambda: expected_stats,
+        lambda user_id: expected_stats,
     )
 
-    response = client.get("/games/stats")
+    response = client.get("/games/stats", headers=get_auth_headers())
 
     assert response.status_code == 200
     assert response.json() == expected_stats

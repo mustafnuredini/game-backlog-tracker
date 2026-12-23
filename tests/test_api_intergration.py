@@ -58,7 +58,7 @@ def test_client(tmp_path, monkeypatch):
     monkeypatch.setattr(
         api,
         "get_game_stats",
-        lambda: database.get_game_stats(db_path=db_path),
+        lambda user_id: database.get_game_stats(user_id, db_path=db_path),
     )
     monkeypatch.setattr(
         api,
@@ -185,7 +185,7 @@ def test_get_game_stats_integration(test_client):
         headers=auth_headers,
     )
 
-    response = client.get("/games/stats")
+    response = client.get("/games/stats", headers=auth_headers)
 
     assert response.status_code == 200
 
@@ -198,3 +198,67 @@ def test_get_game_stats_integration(test_client):
     }
     assert stats["games_with_release_date"] == 2
     assert stats["games_without_release_date"] == 0
+
+
+def test_get_game_stats_scoped_to_requesting_user(test_client, tmp_path, monkeypatch):
+    """Alice's stats must not include Bob's games."""
+    test_client, _ = test_client
+    db_path = tmp_path / "stats_scope.db"
+    database.initialize_db(db_path)
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    database.add_game(3498, "GTA V", "2013-09-17", 4.5,
+                      db_path=db_path, user_id=alice_id)
+    database.add_game(3328, "The Witcher 3", "2015-05-18",
+                      5.0, db_path=db_path, user_id=bob_id)
+
+    monkeypatch.setattr(api, "get_user_by_id", lambda user_id: database.get_user_by_id(
+        user_id, db_path=db_path))
+    monkeypatch.setattr(api, "get_game_stats", lambda user_id: database.get_game_stats(
+        user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+    bob_headers = get_auth_headers(bob_id)
+
+    alice_stats = test_client.get("/games/stats", headers=alice_headers).json()
+    bob_stats = test_client.get("/games/stats", headers=bob_headers).json()
+
+    assert alice_stats["total_games"] == 1
+    assert alice_stats["average_rating"] == 4.5
+    assert alice_stats["games_by_status"] == {"Want to Play": 1}
+
+    assert bob_stats["total_games"] == 1
+    assert bob_stats["average_rating"] == 5.0
+    assert bob_stats["games_by_status"] == {"Want to Play": 1}
+
+
+def test_get_game_stats_returns_empty_stats_for_user_with_no_games(test_client, tmp_path, monkeypatch):
+    """A user with no games gets valid empty statistics."""
+    test_client, _ = test_client
+    db_path = tmp_path / "empty_stats.db"
+    database.initialize_db(db_path)
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    # Only Bob has games; Alice has none.
+    database.add_game(3498, "GTA V", "2013-09-17", 4.5,
+                      db_path=db_path, user_id=bob_id)
+
+    monkeypatch.setattr(api, "get_user_by_id", lambda user_id: database.get_user_by_id(
+        user_id, db_path=db_path))
+    monkeypatch.setattr(api, "get_game_stats", lambda user_id: database.get_game_stats(
+        user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+    alice_stats = test_client.get("/games/stats", headers=alice_headers).json()
+
+    assert alice_stats["total_games"] == 0
+    assert alice_stats["average_rating"] is None
+    assert alice_stats["games_by_status"] == {}
+    assert alice_stats["games_with_release_date"] == 0
+    assert alice_stats["games_without_release_date"] == 0
