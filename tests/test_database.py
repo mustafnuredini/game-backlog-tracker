@@ -171,6 +171,78 @@ def test_delete_game(test_db):
     assert get_games(user_id=alice_id, db_path=test_db) == []
 
 
+def test_update_game_status_by_other_user(test_db):
+    """Bob cannot change Alice's game status; returns False and leaves it unchanged."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    game_id = add_game(
+        12345, "Elden Ring", db_path=test_db, user_id=alice_id,
+    )
+
+    result = update_game_status(game_id, "Playing", bob_id, db_path=test_db)
+
+    assert result is False
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
+    assert game["status"] == "Want to Play"
+
+
+def test_update_game_notes_by_other_user(test_db):
+    """Bob cannot change Alice's game notes; returns False and leaves them unchanged."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    game_id = add_game(
+        12345, "Elden Ring", db_path=test_db, user_id=alice_id,
+    )
+
+    result = update_game_notes(game_id, "Bob's notes", bob_id, db_path=test_db)
+
+    assert result is False
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
+    assert game["notes"] == ""
+
+
+def test_update_game_details_by_other_user(test_db):
+    """Bob cannot change Alice's game details; returns False and leaves them unchanged."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    game_id = add_game(
+        3498, "Grand Theft Auto V", "2013-09-17", 4.5,
+        db_path=test_db, user_id=alice_id,
+    )
+
+    result = update_game_details(
+        game_id, {"name": "Bob's Game"}, bob_id, db_path=test_db,
+    )
+
+    assert result is False
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
+    assert game["name"] == "Grand Theft Auto V"
+    assert game["rating"] == 4.5
+
+
+def test_delete_game_by_other_user(test_db):
+    """Bob cannot delete Alice's game; returns False and the game remains."""
+    alice_id = create_user("alice", "alice@example.com",
+                           "hash1", db_path=test_db)
+    bob_id = create_user("bob", "bob@example.com", "hash2", db_path=test_db)
+
+    game_id = add_game(12345, "Elden Ring", db_path=test_db, user_id=alice_id)
+
+    result = delete_game(game_id, bob_id, db_path=test_db)
+
+    assert result is False
+    # Verify the specific game still exists and belongs to Alice
+    game = get_game_by_id(game_id, alice_id, db_path=test_db)
+    assert game is not None
+    assert game["name"] == "Elden Ring"
+
+
 def test_delete_nonexistent_game(test_db):
     alice_id = create_user("alice", "alice@example.com",
                            "hash1", db_path=test_db)
