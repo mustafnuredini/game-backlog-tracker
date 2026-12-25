@@ -639,15 +639,20 @@ def test_get_games_per_user(test_db):
     assert all(g["name"] != "Legacy Game" for g in bob_games)
 
 
-def test_get_games_returns_all_when_user_id_is_none(test_db):
-    """Test that get_games returns all games when user_id is None (backward compat)."""
+def test_get_games_returns_none_for_user_id_none(test_db):
+    """A None user_id retrieves no games (scoped retrieval, no all-games escape hatch)."""
     add_game(111, "Game A", db_path=test_db, user_id=None)
     add_game(112, "Game B", db_path=test_db, user_id=None)
 
     games = get_games(None, db_path=test_db)
 
-    assert len(games) == 2
-    assert {g["name"] for g in games} == {"Game A", "Game B"}
+    assert games == []
+
+
+def test_get_games_requires_user_id(test_db):
+    """user_id is required; calling get_games without it raises TypeError."""
+    with pytest.raises(TypeError):
+        get_games(db_path=test_db)
 
 
 # User tests

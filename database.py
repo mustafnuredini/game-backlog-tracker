@@ -355,48 +355,29 @@ def add_game(
         return cursor.fetchone()["id"]
 
 
-def get_games(user_id=None, db_path=DB_PATH):
+def get_games(user_id, db_path=DB_PATH):
     with get_connection(db_path) as connection:
-        if user_id is not None:
-            rows = execute_query(
-                connection,
-                """
-                SELECT
-                    id,
-                    rawg_id,
-                    name,
-                    released,
-                    rating,
-                    image_url,
-                    status,
-                    notes,
-                    user_id
-                FROM games
-                WHERE user_id = ?
-                ORDER BY LOWER(name)
-                """,
-                (user_id,),
-            ).fetchall()
-        else:
-            rows = execute_query(
-                connection,
-                """
-                SELECT
-                    id,
-                    rawg_id,
-                    name,
-                    released,
-                    rating,
-                    image_url,
-                    status,
-                    notes,
-                    user_id
-                FROM games
-                ORDER BY LOWER(name)
-                """,
-            ).fetchall()
+        rows = execute_query(
+            connection,
+            """
+            SELECT
+                id,
+                rawg_id,
+                name,
+                released,
+                rating,
+                image_url,
+                status,
+                notes,
+                user_id
+            FROM games
+            WHERE user_id = ?
+            ORDER BY LOWER(name)
+            """,
+            (user_id,),
+        ).fetchall()
 
-        return [dict(row) for row in rows]
+    return [dict(row) for row in rows]
 
 
 def get_game_by_rawg_id(rawg_id, user_id, db_path=DB_PATH):

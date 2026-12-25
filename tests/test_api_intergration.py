@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
-from auth import create_access_token
+import jwt
+from datetime import datetime, timedelta, timezone
+from auth import create_access_token, JWT_SECRET_KEY
 
 import api
 import database
@@ -27,7 +29,7 @@ def test_client(tmp_path, monkeypatch):
     monkeypatch.setattr(
         api,
         "get_games",
-        lambda user_id=None: database.get_games(test_user_id, db_path=db_path),
+        lambda user_id: database.get_games(user_id, db_path=db_path),
     )
     monkeypatch.setattr(
         api,
@@ -262,3 +264,212 @@ def test_get_game_stats_returns_empty_stats_for_user_with_no_games(test_client, 
     assert alice_stats["games_by_status"] == {}
     assert alice_stats["games_with_release_date"] == 0
     assert alice_stats["games_without_release_date"] == 0
+
+
+def test_user_cannot_retrieve_another_users_game(test_client, tmp_path, monkeypatch):
+    """Alice cannot fetch Bob's individual game by guessing its ID."""
+    client, _ = test_client
+    db_path = tmp_path / "cross_user_game.db"
+    database.initialize_db(db_path)
+
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    bob_game_id = database.add_game(
+        12345, "Bob's Game", db_path=db_path, user_id=bob_id)
+
+    monkeypatch.setattr(api, "get_user_by_id",
+                        lambda user_id: database.get_user_by_id(
+                            user_id, db_path=db_path))
+    monkeypatch.setattr(api, "get_game_by_id",
+                        lambda game_id, user_id: database.get_game_by_id(
+                            game_id, user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+
+    response = client.get(
+        f"/games/{bob_game_id}", headers=alice_headers)
+
+    assert response.status_code == 404
+
+
+def test_user_cannot_update_another_users_game(test_client, tmp_path, monkeypatch):
+    """Alice cannot change Bob's game status."""
+    client, _ = test_client
+    db_path = tmp_path / "cross_user_update.db"
+    database.initialize_db(db_path)
+
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    bob_game_id = database.add_game(
+        12345, "Bob's Game", db_path=db_path, user_id=bob_id)
+
+    monkeypatch.setattr(api, "get_user_by_id",
+                        lambda user_id: database.get_user_by_id(
+                            user_id, db_path=db_path))
+    monkeypatch.setattr(api, "update_game_status",
+                        lambda game_id, status, user_id: database.update_game_status(
+                            game_id, status, user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+
+    response = client.patch(
+        f"/games/{bob_game_id}",
+        json={"status": "Completed"},
+        headers=alice_headers,
+    )
+
+    assert response.status_code == 404
+
+
+def test_user_cannot_delete_another_users_game(test_client, tmp_path, monkeypatch):
+    """Alice cannot delete Bob's game."""
+    client, _ = test_client
+    db_path = tmp_path / "cross_user_delete.db"
+    database.initialize_db(db_path)
+
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    bob_game_id = database.add_game(
+        12345, "Bob's Game", db_path=db_path, user_id=bob_id)
+
+    monkeypatch.setattr(api, "get_user_by_id",
+                        lambda user_id: database.get_user_by_id(
+                            user_id, db_path=db_path))
+    monkeypatch.setattr(api, "delete_game",
+                        lambda game_id, user_id: database.delete_game(
+                            game_id, user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+
+    response = client.delete(f"/games/{bob_game_id}", headers=alice_headers)
+
+    assert response.status_code == 404
+    # Bob's game still exists.
+    assert database.get_game_by_id(
+        bob_game_id, bob_id, db_path=db_path) is not None
+
+
+def test_unauthenticated_requests_are_rejected(test_client):
+    """Requests without a bearer token get 401."""
+    client, _ = test_client
+
+    for path, method in [("/games", "get"), (f"/games/1", "get"),
+                         (f"/games/1", "patch"), (f"/games/1", "delete")]:
+        response = getattr(client, method)(path)
+
+        assert response.status_code == 401, f"{method.upper()} {path} should be rejected"
+
+
+def test_invalid_token_is_rejected(test_client):
+    """Requests with an invalid bearer token get 401."""
+    client, _ = test_client
+    bad_headers = {"Authorization": "Bearer invalid.token.value"}
+
+    response = client.get("/games", headers=bad_headers)
+
+    assert response.status_code == 401
+
+
+def test_bob_can_access_own_game_while_alice_cannot(test_client, tmp_path, monkeypatch):
+    """Verify that access is correctly scoped: Bob can see his, Alice can't see Bob's."""
+    client, _ = test_client
+    db_path = tmp_path / "access_scope.db"
+    database.initialize_db(db_path)
+
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    bob_game_id = database.add_game(
+        12345, "Bob's Game", db_path=db_path, user_id=bob_id)
+
+    # Mock all necessary functions for this specific test DB
+    monkeypatch.setattr(api, "get_user_by_id",
+                        lambda user_id: database.get_user_by_id(
+                            user_id, db_path=db_path))
+    monkeypatch.setattr(api, "get_game_by_id",
+                        lambda game_id, user_id: database.get_game_by_id(
+                            game_id, user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+    bob_headers = get_auth_headers(bob_id)
+
+    # Alice gets 404
+    assert client.get(f"/games/{bob_game_id}",
+                      headers=alice_headers).status_code == 404
+
+    # Bob gets 200
+    bob_resp = client.get(f"/games/{bob_game_id}", headers=bob_headers)
+    assert bob_resp.status_code == 200
+    assert bob_resp.json()["name"] == "Bob's Game"
+
+
+def test_user_cannot_update_notes_or_details_of_another_users_game(test_client, tmp_path, monkeypatch):
+    """Alice cannot change Bob's game notes or details."""
+    client, _ = test_client
+    db_path = tmp_path / "cross_user_mutations.db"
+    database.initialize_db(db_path)
+
+    alice_id = database.create_user(
+        "alice", "alice@example.com", "hash1", db_path=db_path)
+    bob_id = database.create_user(
+        "bob", "bob@example.com", "hash2", db_path=db_path)
+
+    bob_game_id = database.add_game(
+        12345, "Bob's Game", db_path=db_path, user_id=bob_id)
+
+    monkeypatch.setattr(api, "get_user_by_id",
+                        lambda user_id: database.get_user_by_id(
+                            user_id, db_path=db_path))
+    monkeypatch.setattr(api, "update_game_notes",
+                        lambda game_id, notes, user_id: database.update_game_notes(
+                            game_id, notes, user_id, db_path=db_path))
+    monkeypatch.setattr(api, "update_game_details",
+                        lambda game_id, updates, user_id: database.update_game_details(
+                            game_id, updates, user_id, db_path=db_path))
+
+    alice_headers = get_auth_headers(alice_id)
+
+    # Try updating notes
+    assert client.patch(
+        f"/games/{bob_game_id}/notes",
+        json={"notes": "Hacked!"},
+        headers=alice_headers,
+    ).status_code == 404
+
+    # Try updating details
+    assert client.patch(
+        f"/games/{bob_game_id}/details",
+        json={"name": "Hacked Name"},
+        headers=alice_headers,
+    ).status_code == 404
+
+
+def test_expired_token_is_rejected(test_client):
+    """Requests with an expired bearer token get 401."""
+    client, _ = test_client
+
+    # Create a token that expired 10 minutes ago
+    expired_time = datetime.now(timezone.utc) - timedelta(minutes=10)
+    payload = {
+        "sub": "1",
+        "iat": expired_time - timedelta(minutes=30),
+        "exp": expired_time,
+    }
+    expired_token = jwt.encode(payload, JWT_SECRET_KEY, algorithm="HS256")
+
+    headers = {"Authorization": f"Bearer {expired_token}"}
+    response = client.get("/games", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Could not validate credentials."

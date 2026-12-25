@@ -5,7 +5,7 @@ from database import get_games, update_game_details
 
 
 def update_artwork():
-    games = get_games()
+    games = get_games(None)
 
     for game in games:
         # Skip games that already have artwork.

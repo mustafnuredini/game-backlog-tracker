@@ -104,7 +104,7 @@ def save_game(game):
 
 
 def view_backlog():
-    games = get_games()
+    games = get_games(None)
 
     if not games:
         print("\nYour backlog is empty.")
@@ -123,7 +123,7 @@ def view_backlog():
 
 
 def change_game_status():
-    games = get_games()
+    games = get_games(None)
 
     if not games:
         print("\nYour backlog is empty.")
@@ -176,7 +176,7 @@ def change_game_status():
 
 
 def delete_game_from_backlog():
-    games = get_games()
+    games = get_games(None)
 
     if not games:
         print("\nYour backlog is empty.")
