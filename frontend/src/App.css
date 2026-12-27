@@ -124,6 +124,138 @@ h1 {
   font-weight: 700;
 }
 
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.welcome-name {
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.logout-button {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--bg-card-border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.logout-button:hover {
+  border-color: var(--accent);
+  background: var(--bg-base);
+}
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: var(--bg-base);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 0 24px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-form h2 {
+  font-size: 26px;
+  margin-bottom: 4px;
+}
+
+.auth-hint {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.auth-error {
+  color: var(--accent-light);
+  font-size: 13px;
+}
+
+.auth-label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+
+.auth-form input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: var(--bg-base);
+  color: var(--text-main);
+  border: 1px solid var(--bg-card-border);
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.auth-form input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.08);
+}
+
+.auth-form button[type="submit"] {
+  margin-top: 8px;
+  padding: 11px;
+  border-radius: 9px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.auth-form button[type="submit"]:hover {
+  background: #b91c1c;
+}
+
+.auth-form button[type="submit"]:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-switch {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.auth-switch button {
+  background: none;
+  border: none;
+  color: var(--accent-light);
+  cursor: pointer;
+  font-size: 13px;
+  text-decoration: underline;
+}
+
+.auth-switch button:hover {
+  color: #fca5a5;
+}
+
 .welcome {
   padding: 36px;
   border-radius: 14px;

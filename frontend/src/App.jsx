@@ -11,8 +11,177 @@ import {
   updateGameNotes,
   deleteGame
 } from './api/games'
+import { useAuth } from './context/AuthContext'
 
 function App() {
+  const { user, loading, isAuthenticated, login, register, logout } = useAuth()
+  const [view, setView] = useState(isAuthenticated ? 'library' : 'login')
+
+  if (loading) {
+    return (
+      <div className="app">
+        <div className="loading-spinner">
+          <div className="spinner-icon"></div>
+          Loading...
+        </div>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="app auth-page">
+        <main className="auth-card">
+          {view === 'login' ? (
+            <LoginForm onLogin={login} onSwitchToRegister={() => setView('register')} />
+          ) : (
+            <RegisterForm onRegister={register} onSwitchToLogin={() => setView('login')} />
+          )}
+        </main>
+      </div>
+    )
+  }
+
+  return <Library user={user} onLogout={logout} />
+}
+
+function LoginForm({ onLogin, onSwitchToRegister }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      await onLogin(email, password)
+    } catch (err) {
+      setError(err.message || 'Invalid email or password.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form className="auth-form" onSubmit={handleSubmit}>
+      <h2>Log in</h2>
+      <p className="auth-hint">Welcome back to your game library.</p>
+
+      {error && <p className="auth-error">{error}</p>}
+
+      <label>
+        <span className="auth-label">Email</span>
+        <input
+          type="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+          disabled={submitting}
+        />
+      </label>
+
+      <label>
+        <span className="auth-label">Password</span>
+        <input
+          type="password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+          disabled={submitting}
+        />
+      </label>
+
+      <button type="submit" disabled={submitting}>
+        {submitting ? 'Logging in...' : 'Log in'}
+      </button>
+
+      <p className="auth-switch">
+        Don't have an account? <button type="button" onClick={onSwitchToRegister}>Register</button>
+      </p>
+    </form>
+  )
+}
+
+function RegisterForm({ onRegister, onSwitchToLogin }) {
+  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setSubmitting(true)
+    try {
+      await onRegister({ username, email, password })
+    } catch (err) {
+      setError(err.message || 'Failed to register.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form className="auth-form" onSubmit={handleSubmit}>
+      <h2>Create an account</h2>
+      <p className="auth-hint">Start tracking your game backlog.</p>
+
+      {error && <p className="auth-error">{error}</p>}
+
+      <label>
+        <span className="auth-label">Username</span>
+        <input
+          type="text"
+          placeholder="gamer123"
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          required
+          disabled={submitting}
+        />
+      </label>
+
+      <label>
+        <span className="auth-label">Email</span>
+        <input
+          type="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+          disabled={submitting}
+        />
+      </label>
+
+      <label>
+        <span className="auth-label">Password</span>
+        <input
+          type="password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+          minLength={8}
+          disabled={submitting}
+        />
+      </label>
+
+      <button type="submit" disabled={submitting}>
+        {submitting ? 'Creating account...' : 'Register'}
+      </button>
+
+      <p className="auth-switch">
+        Already have an account? <button type="button" onClick={onSwitchToLogin}>Log in</button>
+      </p>
+    </form>
+  )
+}
+
+function Library({ user, onLogout }) {
   const [games, setGames] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -26,6 +195,7 @@ function App() {
   const [updatingStatusId, setUpdatingStatusId] = useState(null)
   const [updatingNotesId, setUpdatingNotesId] = useState(null)
   const [deletingGameId, setDeletingGameId] = useState(null)
+
   useEffect(() => {
     async function loadGames() {
       try {
@@ -45,6 +215,7 @@ function App() {
 
     loadGames()
   }, [])
+
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('All Games')
   const [sortBy, setSortBy] = useState('none')
@@ -236,6 +407,7 @@ function App() {
     const comparison = aVal > bVal ? 1 : aVal < bVal ? -1 : 0
     return comparison * direction
   })
+
   return (
     <div className="app">
       <aside className="sidebar">
@@ -262,7 +434,12 @@ function App() {
             <h1>Dashboard</h1>
           </div>
 
-          <div className="profile">G</div>
+          <div className="topbar-user">
+            <span className="welcome-name">{user?.username}</span>
+            <button className="logout-button" onClick={onLogout}>
+              Log out
+            </button>
+          </div>
         </header>
 
         <section className="welcome">

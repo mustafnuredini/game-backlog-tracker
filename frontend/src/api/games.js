@@ -1,7 +1,16 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 
+function authHeaders(extra = {}) {
+    return {
+        ...extra,
+        Authorization: `Bearer ${localStorage.getItem('access_token') || ''}`,
+    }
+}
+
 export async function getGames() {
-    const response = await fetch(`${API_URL}/games`)
+    const response = await fetch(`${API_URL}/games`, {
+        headers: authHeaders(),
+    })
 
     if (!response.ok) {
         throw new Error('Failed to fetch games')
@@ -11,7 +20,9 @@ export async function getGames() {
 }
 
 export async function getGameStats() {
-    const response = await fetch(`${API_URL}/games/stats`)
+    const response = await fetch(`${API_URL}/games/stats`, {
+        headers: authHeaders(),
+    })
 
     if (!response.ok) {
         throw new Error('Failed to fetch game statistics')
@@ -22,7 +33,10 @@ export async function getGameStats() {
 
 export async function searchGames(query) {
     const response = await fetch(
-        `${API_URL}/games/search?query=${encodeURIComponent(query)}`
+        `${API_URL}/games/search?query=${encodeURIComponent(query)}`,
+        {
+            headers: authHeaders(),
+        }
     )
 
     if (!response.ok) {
@@ -38,6 +52,7 @@ export async function updateGameStatus(gameId, status) {
         method: 'PATCH',
         headers: {
             'Content-Type': 'application/json',
+            ...authHeaders(),
         },
         body: JSON.stringify({ status }),
     })
@@ -55,6 +70,7 @@ export async function addGame(game) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            ...authHeaders(),
         },
         body: JSON.stringify(game),
     })
@@ -70,6 +86,7 @@ export async function addGame(game) {
 export async function deleteGame(gameId) {
     const response = await fetch(`${API_URL}/games/${gameId}`, {
         method: 'DELETE',
+        headers: authHeaders(),
     })
 
     if (!response.ok) {
@@ -85,6 +102,7 @@ export async function updateGameNotes(gameId, notes) {
         method: 'PATCH',
         headers: {
             'Content-Type': 'application/json',
+            ...authHeaders(),
         },
         body: JSON.stringify({ notes }),
     })
